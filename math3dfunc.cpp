@@ -673,22 +673,26 @@ perspective_AB(float near, float far, struct projection_flags flags){
 			// flags.invert_z ==> near/-near ==> -1
 			//					  far/far	 ==> 1
 			A = flags.invert_z ? -1.f : 1.f;
+			// -2*far*near / (far-near)
+			// flags.invert_z ==> 2*far*near/-near = 2*far (swapped near/far)
+			//				 ==> 2*far*near/far  = 2*near (swapped near/far)
+			B = flags.invert_z ? 2.f * far : -2.f * near;
 		} else {
 			//far / (far-near);
 			//flags.invert_z ==> far/-near	==> -0	==> -glm::epsilon<float>()
 			//				 ==> far/far	==> 1
 			A = flags.invert_z ? -glm::epsilon<float>() : 1.f;
+			// -(far*near) / (far-near)
+			//if invert_z ==> -far*near/-near	= far
+			//			  ==> -far*near/far		=-near
+			B = flags.invert_z ? far : -near;
 		}
-
-		// -(far*near) / (far-near)
-		//if invert_z ==> -far*near/-near	= far
-		//			  ==> -far*near/far		=-near
-		B = flags.invert_z ? far : -near;
 	} else {
 		const float zrange = far-near;
 
 		A = (flags.homogeneous_depth ? (far+near) : far) / zrange;
-		B =-(far*near) / zrange;
+		const float fn = far * near / zrange;
+		B = flags.homogeneous_depth ? -2.f * fn : -fn;
 	}
 
 	return glm::vec2(A, B);
