@@ -722,10 +722,6 @@ perspectiveLH(float fovy, float aspect, float near, float far, struct projection
 static glm::mat4
 frustumLH(float left, float right, float bottom, float top, float near, float far, struct projection_flags flags)
 {
-	if (flags.invert_z){
-		std::swap(near, far);
-	}
-
 	const float xrange = (right - left);
 	const float yrange = (top - bottom);
 	glm::mat4 r(0);
@@ -734,6 +730,10 @@ frustumLH(float left, float right, float bottom, float top, float near, float fa
 	r[2][0] = (right + left) / xrange;
 	r[2][1] = (top + bottom) / yrange;
 	r[2][3] = 1.f;
+
+	if (flags.invert_z){
+		std::swap(near, far);
+	}
 
 	const glm::vec2 AB = perspective_AB(near, far, flags);
 	r[2][2] = AB[0];
