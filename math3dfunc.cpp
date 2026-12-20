@@ -953,6 +953,12 @@ transform_pt(struct math_context *M, const glm::mat4& m, math_t p){
 	return v / v.w;
 }
 
+static inline int
+aabb_w_is_zero(struct math_context *M, math_t aabb) {
+	const float *v = math_value(M, aabb);
+	return v[3] == 0.f && v[7] == 0.f;
+}
+
 math_t
 math3d_minmax(struct math_context *M, math_t transform, math_t points) {
 	const size_t numpoints	= math_size(M, points);
@@ -979,6 +985,8 @@ math3d_minmax(struct math_context *M, math_t transform, math_t points) {
 		}
 	}
 
+	minmax[0].w = 0.f;
+	minmax[1].w = 0.f;
 	return math_import(M, (const float*)minmax, MATH_TYPE_VEC4, 2);
 }
 
@@ -989,22 +997,24 @@ math3d_aabb_merge(struct math_context *M, math_t aabblhs, math_t aabbrhs) {
 
 	const math_t lhsmin = math_index(M, aabblhs, 0);
 	const math_t lhsmax = math_index(M, aabblhs, 1);
-	
+
 	const math_t rhsmin = math_index(M, aabbrhs, 0);
 	const math_t rhsmax = math_index(M, aabbrhs, 1);
 
 	math_t min_id = minv(M, lhsmin, rhsmin);
 	math_t max_id = maxv(M, lhsmax, rhsmax);
-	if (math_issame(min_id, lhsmin) && math_issame(max_id, lhsmax)) {
+	if (math_issame(min_id, lhsmin) && math_issame(max_id, lhsmax) && aabb_w_is_zero(M, aabblhs)) {
 		return aabblhs;
 	}
-	if (math_issame(min_id, rhsmin) && math_issame(max_id, rhsmax)) {
+	if (math_issame(min_id, rhsmin) && math_issame(max_id, rhsmax) && aabb_w_is_zero(M, aabbrhs)) {
 		return aabbrhs;
 	}
 	math_t r = math_import(M, NULL, MATH_TYPE_VEC4, 2);
 	float *value = math_init(M, r);
 	memcpy(value, math_value(M, min_id), 4 * sizeof(float));
 	memcpy(value+4, math_value(M, max_id), 4 * sizeof(float));
+	value[3] = 0.f;
+	value[7] = 0.f;
 	return r;
 }
 
@@ -1126,6 +1136,8 @@ math3d_frusutm_aabb(struct math_context *M, math_t points) {
 		t.maxv = glm::max(t.maxv, p);
 	}
 
+	t.minv.w = 0.f;
+	t.maxv.w = 0.f;
 	return aabb;
 }
 
@@ -1162,6 +1174,8 @@ math3d_aabb_transform(struct math_context *M, math_t trans, math_t aabb) {
 
 	o.minv = glm::min(xa, xb) + glm::min(ya, yb) + glm::min(za, zb) + pos;
 	o.maxv = glm::max(xa, xb) + glm::max(ya, yb) + glm::max(za, zb) + pos;
+	o.minv.w = 0.f;
+	o.maxv.w = 0.f;
 
 	return r;
 }
@@ -1175,6 +1189,8 @@ math3d_aabb_center_extents(struct math_context *M, math_t aabb) {
 
 	center.minv = (t.maxv+t.minv)*0.5f;
 	center.maxv = (t.maxv-t.minv)*0.5f;
+	center.minv.w = 0.f;
+	center.maxv.w = 0.f;
 
 	return result;
 }
@@ -1315,15 +1331,17 @@ math3d_aabb_intersection(struct math_context *M, math_t aabb1, math_t aabb2) {
 	};
 	if (v[0] + 4 == v[1]) {
 		// It's already a vector array
-		if (v[0] == math_value(M, aabb1))
+		if (v[0] == math_value(M, aabb1) && aabb_w_is_zero(M, aabb1))
 			return aabb1;
-		if (v[0] == math_value(M, aabb2))
+		if (v[0] == math_value(M, aabb2) && aabb_w_is_zero(M, aabb2))
 			return aabb2;
 	}
 	math_t r = math_import(M, NULL, MATH_TYPE_VEC4, 2);
 	float * vv = math_init(M, r);
 	memcpy(vv, v[0], 4 * sizeof(float));
 	memcpy(vv+4, v[1], 4 * sizeof(float));
+	vv[3] = 0.f;
+	vv[7] = 0.f;
 	return r;
 }
 
@@ -1369,15 +1387,15 @@ math3d_aabb_points(struct math_context *M, math_t aabb) {
 
 	glm::vec4* points = (glm::vec4*)math_value(M, r);
 
-	points[BP_lbn] = t.minv;
-	points[BP_ltn] = glm::vec4(t.minv.x, t.maxv.y, t.minv.z, 0);
-	points[BP_rbn] = glm::vec4(t.maxv.x, t.minv.y, t.minv.z, 0);
-	points[BP_rtn] = glm::vec4(t.maxv.x, t.maxv.y, t.minv.z, 0);
+	points[BP_lbn] = glm::vec4(t.minv.x, t.minv.y, t.minv.z, 1.f);
+	points[BP_ltn] = glm::vec4(t.minv.x, t.maxv.y, t.minv.z, 1.f);
+	points[BP_rbn] = glm::vec4(t.maxv.x, t.minv.y, t.minv.z, 1.f);
+	points[BP_rtn] = glm::vec4(t.maxv.x, t.maxv.y, t.minv.z, 1.f);
 
-	points[BP_lbf] = glm::vec4(t.minv.x, t.minv.y, t.maxv.z, 0);
-	points[BP_ltf] = glm::vec4(t.minv.x, t.maxv.y, t.maxv.z, 0);
-	points[BP_rbf] = glm::vec4(t.maxv.x, t.minv.y, t.maxv.z, 0);
-	points[BP_rtf] = t.maxv;
+	points[BP_lbf] = glm::vec4(t.minv.x, t.minv.y, t.maxv.z, 1.f);
+	points[BP_ltf] = glm::vec4(t.minv.x, t.maxv.y, t.maxv.z, 1.f);
+	points[BP_rbf] = glm::vec4(t.maxv.x, t.minv.y, t.maxv.z, 1.f);
+	points[BP_rtf] = glm::vec4(t.maxv.x, t.maxv.y, t.maxv.z, 1.f);
 
 	return r;
 }
@@ -1392,6 +1410,8 @@ math3d_aabb_expand(struct math_context *M, math_t aabb, math_t e) {
 
 	o.minv = t.minv - v;
 	o.maxv = t.maxv + v;
+	o.minv.w = 0.f;
+	o.maxv.w = 0.f;
 
 	return r;
 }
@@ -1542,6 +1562,7 @@ math3d_frustum_points_(struct math_context *M, math_t m, const frustum_corners& 
 		auto &p = initvec4(M, math_index(M, result, ii));
 		p = invmat * fc.c[ii];
 		p /= p.w;
+		p.w = 1.f;
 	}
 	return result;
 }

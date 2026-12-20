@@ -11,6 +11,10 @@ local function corner(aabb, i)
 	return math3d.array_index(math3d.aabb_points(aabb), i)
 end
 
+local function w_at(id, i)
+	return math3d.index(math3d.array_index(id, i), 4)
+end
+
 local function is_matrix_equal(a, b)
 	local ok, res = pcall(math3d.isequal, a, b, nil, 1e-5)
 	return ok and res == true
@@ -40,12 +44,18 @@ do
 	check.vec(math3d.array_index(from_points, 2), 1, 4, -1, 0, "aabb(points) max")
 	check.vec(math3d.array_index(mm, 1), -2, 0, -5, 1e-5, "minmax(points) min")
 	check.vec(math3d.array_index(mm, 2), 1, 4, -1, 1e-5, "minmax(points) max")
+	check.near(w_at(mm, 1), 0, 0, "minmax min w is 0")
+	check.near(w_at(mm, 2), 0, 0, "minmax max w is 0")
+	check.near(w_at(from_points, 1), 0, 0, "aabb(points) min w is 0")
+	check.near(w_at(from_points, 2), 0, 0, "aabb(points) max w is 0")
 
 	-- minmax with transform
 	local tpts = { math3d.vector(1, 0, 0, 1), math3d.vector(0, 2, 0, 1) }
 	local tmm = math3d.minmax(tpts, math3d.matrix { s = 2, t = { 1, 0, 0 } })
 	check.vec(math3d.array_index(tmm, 1), 1, 0, 0, 1e-5, "minmax(points, transform) min")
 	check.vec(math3d.array_index(tmm, 2), 3, 4, 0, 1e-5, "minmax(points, transform) max")
+	check.near(w_at(tmm, 1), 0, 0, "minmax(points, transform) min w is 0")
+	check.near(w_at(tmm, 2), 0, 0, "minmax(points, transform) max w is 0")
 
 	-- aabb table format in api arguments
 	check.ok(math3d.aabb_test_point({ -1, -1, -1, 1, 1, 1 }, math3d.vector(0, 0, 0, 1)) == 1, "aabb table {min, max} accepted")
@@ -61,21 +71,30 @@ do
 	check.vec(math3d.array_index(points, 6), -1, 5, 6, 0, "aabb point ltf")
 	check.vec(math3d.array_index(points, 7), 4, -2, 6, 0, "aabb point rbf")
 	check.vec(math3d.array_index(points, 8), 4, 5, 6, 0, "aabb point rtf")
+	for i = 1, 8 do
+		check.near(w_at(points, i), 1, 0, "aabb point w is 1 [" .. i .. "]")
+	end
 
 	check.vec(math3d.points_center(points), 1.5, 1.5, 1.5, 1e-5, "points_center of aabb corners")
 	local paabb = math3d.points_aabb(points)
 	check.vec(math3d.array_index(paabb, 1), -1, -2, -3, 1e-5, "points_aabb min")
 	check.vec(math3d.array_index(paabb, 2), 4, 5, 6, 1e-5, "points_aabb max")
+	check.near(w_at(paabb, 1), 0, 0, "points_aabb min w is 0")
+	check.near(w_at(paabb, 2), 0, 0, "points_aabb max w is 0")
 
 	-- center / extents
 	local center, ext = math3d.aabb_center_extents(ab)
 	check.vec(center, 1.5, 1.5, 1.5, 1e-5, "aabb center")
 	check.vec(ext, 2.5, 3.5, 4.5, 1e-5, "aabb extents")
+	check.near(math3d.index(center, 4), 0, 0, "aabb center w is 0")
+	check.near(math3d.index(ext, 4), 0, 0, "aabb extents w is 0")
 
 	-- expand
 	local ex = math3d.aabb_expand(ab, math3d.vector(1, 2, 3, 0))
 	check.vec(math3d.array_index(ex, 1), -2, -4, -6, 0, "aabb_expand min")
 	check.vec(math3d.array_index(ex, 2), 5, 7, 9, 0, "aabb_expand max")
+	check.near(w_at(ex, 1), 0, 0, "aabb_expand min w is 0")
+	check.near(w_at(ex, 2), 0, 0, "aabb_expand max w is 0")
 
 	-- point test
 	check.ok(math3d.aabb_test_point(ab, math3d.vector(0, 0, 0, 1)) == 1, "aabb_test_point inside")
@@ -119,6 +138,14 @@ do
 	check.vec(math3d.array_index(merged_empty, 1), -1, 0, 0, 1e-5, "aabb_merge with invalid aabb min")
 	check.vec(math3d.array_index(merged_empty, 2), 0, 2, 3, 1e-5, "aabb_merge with invalid aabb max")
 	check.vec(math3d.array_index(math3d.aabb_merge(a, box(-5, -5, -5, -4, -4, -4)), 1), -5, -5, -5, 1e-5, "aabb_merge disjoint min")
+	check.near(w_at(merged, 1), 0, 0, "aabb_merge min w is 0")
+	check.near(w_at(merged, 2), 0, 0, "aabb_merge max w is 0")
+	check.near(w_at(merged_empty, 1), 0, 0, "aabb_merge with empty min w is 0")
+	check.near(w_at(merged_empty, 2), 0, 0, "aabb_merge with empty max w is 0")
+	local dirty_aabb = math3d.array_vector { math3d.vector(0, 0, 0, 1), math3d.vector(2, 2, 2, 1) }
+	local dirty_merged = math3d.aabb_merge(dirty_aabb, box(-1, -1, -1, 1, 1, 1))
+	check.near(w_at(dirty_merged, 1), 0, 0, "aabb_merge normalizes min w to 0")
+	check.near(w_at(dirty_merged, 2), 0, 0, "aabb_merge normalizes max w to 0")
 
 	-- intersection
 	local i1 = box(0, 0, 0, 2, 2, 2)
@@ -127,9 +154,16 @@ do
 	check.ok(math3d.aabb_isvalid(inter), "overlapping aabb intersection is valid")
 	check.vec(math3d.array_index(inter, 1), 1, 1, 1, 0, "aabb_intersection min")
 	check.vec(math3d.array_index(inter, 2), 2, 2, 2, 0, "aabb_intersection max")
+	check.near(w_at(inter, 1), 0, 0, "aabb_intersection min w is 0")
+	check.near(w_at(inter, 2), 0, 0, "aabb_intersection max w is 0")
 	local contained = math3d.aabb_intersection(i1, box(-5, -5, -5, 5, 5, 5))
 	check.vec(math3d.array_index(contained, 1), 0, 0, 0, 0, "aabb_intersection contained min")
 	check.vec(math3d.array_index(contained, 2), 2, 2, 2, 0, "aabb_intersection contained max")
+	check.near(w_at(contained, 1), 0, 0, "aabb_intersection contained min w is 0")
+	check.near(w_at(contained, 2), 0, 0, "aabb_intersection contained max w is 0")
+	local dirty_inter = math3d.aabb_intersection(dirty_aabb, box(-1, -1, -1, 1, 1, 1))
+	check.near(w_at(dirty_inter, 1), 0, 0, "aabb_intersection normalizes min w to 0")
+	check.near(w_at(dirty_inter, 2), 0, 0, "aabb_intersection normalizes max w to 0")
 	local disjoint_inter = math3d.aabb_intersection(i1, box(5, 5, 5, 6, 6, 6))
 	check.ok(math3d.aabb_isvalid(disjoint_inter) == false, "disjoint aabb intersection is invalid")
 
@@ -144,6 +178,8 @@ do
 	local tb = math3d.aabb_transform(mat, box(0, 0, 0, 1, 1, 1))
 	check.vec(math3d.array_index(tb, 1), 1, 2, 3, 1e-5, "aabb_transform min")
 	check.vec(math3d.array_index(tb, 2), 3, 4, 5, 1e-5, "aabb_transform max")
+	check.near(w_at(tb, 1), 0, 0, "aabb_transform min w is 0")
+	check.near(w_at(tb, 2), 0, 0, "aabb_transform max w is 0")
 
 	-- second return value: worldmat (combined with srt if provided)
 	local worldmat = math3d.matrix { t = { 1, 2, 3 } }
@@ -155,6 +191,8 @@ do
 	check.ok(out_mat2 ~= nil and is_matrix_equal(out_mat2, math3d.mul(worldmat, srt)),
 		"aabb_transform with srt returns combined worldmat")
 	check.vec(math3d.array_index(out_aabb2, 1), 1, 2, 3, 1e-5, "aabb_transform with srt aabb min")
+	check.near(w_at(out_aabb2, 1), 0, 0, "aabb_transform with srt min w is 0")
+	check.near(w_at(out_aabb2, 2), 0, 0, "aabb_transform with srt max w is 0")
 
 	-- aabb_append must return the merged aabb
 	local appended = math3d.aabb_append(math3d.aabb(), pts)
@@ -163,6 +201,8 @@ do
 	local appended2 = math3d.aabb_append(box(0, 0, 0, 1, 1, 1), pts)
 	check.vec(math3d.array_index(appended2, 1), -2, 0, -5, 1e-5, "aabb_append grows existing min")
 	check.vec(math3d.array_index(appended2, 2), 1, 4, 1, 1e-5, "aabb_append grows existing max")
+	check.near(w_at(appended, 1), 0, 0, "aabb_append min w is 0")
+	check.near(w_at(appended2, 2), 0, 0, "aabb_append max w is 0")
 	check.throws(function() math3d.aabb_append(empty, pts, pts) end, "aabb_append rejects extra arguments")
 end
 

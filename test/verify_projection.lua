@@ -143,12 +143,15 @@ do
 		local nx, ny, nz = ndc(proj, x, y, z)
 		check.ok(math.abs(math.abs(nx) - 1) < 1e-4 and math.abs(math.abs(ny) - 1) < 1e-4, "frustum point " .. i .. " at ndc xy corner")
 		check.ok(math.abs(nz) < 1e-4 or math.abs(nz - 1) < 1e-4, "frustum point " .. i .. " at near or far plane")
+		check.near(math3d.index(p, 4), 1, 0, "frustum point " .. i .. " w is 1")
 	end
 	local aabb = math3d.minmax(pts)
 	local minv = math3d.array_index(aabb, 1)
 	local maxv = math3d.array_index(aabb, 2)
 	check.vec(minv, -100, -100, 1, 1e-3, "frustum points bbox min")
 	check.vec(maxv, 100, 100, 100, 1e-3, "frustum points bbox max")
+	check.near(math3d.index(minv, 4), 0, 0, "frustum points bbox min w is 0")
+	check.near(math3d.index(maxv, 4), 0, 0, "frustum points bbox max w is 0")
 
 	-- homogeneous depth must describe the same physical frustum
 	math3d.set_homogeneous_depth(true)
