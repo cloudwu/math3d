@@ -1885,13 +1885,7 @@ static int
 lforward_dir(lua_State *L) {
 	struct math_context *M = GETMC(L);
 	math_t mat = matrix_from_index(L, M, 1);
-	math_t vv = math_matrix(M, NULL);
-	float *v = math_init(M, vv);
-	v[0] = 0;
-	v[1] = 0;
-	v[2] = 1;
-	v[3] = 0;
-	lua_pushmath(L, math3d_rotmat_transform(M, mat, vv));
+	lua_pushmath(L, math3d_rotmat_to_viewdir(M, mat));
 	return 1;
 }
 

@@ -287,6 +287,7 @@ do
 	local vd = math3d.todirection(qy)
 	check.vec(vd, 1, 0, 0, 1e-5, "todirection(quat) rotates +Z to +X")
 	check.vec(math3d.todirection(math3d.matrix(qy)), 1, 0, 0, 1e-5, "todirection(mat) rotates +Z to +X")
+	check.vec(math3d.forward_dir(math3d.matrix(qy)), 1, 0, 0, 1e-5, "forward_dir rotates +Z by matrix")
 	local qr = math3d.torotation(vd)
 	check.vec(math3d.transform(qr, math3d.vector(0, 0, 1, 0), 0), 1, 0, 0, 1e-5, "torotation(dir) maps +Z to dir")
 	check.vec(math3d.todirection(qr), 1, 0, 0, 1e-5, "todirection(torotation(dir)) roundtrip")
