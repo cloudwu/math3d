@@ -1008,45 +1008,13 @@ math3d_quat_slerp(struct math_context *M, math_t v0, math_t v1, float ratio) {
 	return id;
 }
 
-// x: pitch(-90, 90), y: yaw(-180, 180), z: roll(-180, 180),
-static glm::vec3
-limit_euler_angles(const glm::quat& q) {
-	static const float MY_PI = 3.14159265358979323846264338327950288f;
-	float x_ = q.x;
-	float y_ = q.y;
-	float z_ = q.z;
-	float w_ = q.w;
-	// Derivation from http://www.geometrictools.com/Documentation/EulerAngles.pdf
-	// Order of rotations: Z first, then X, then Y
-	float check = 2.0f * (-y_ * z_ + w_ * x_);
-	if (check < -0.995f) {
-		return {
-			-0.5f * MY_PI,
-			0.0f,
-			-atan2f(2.0f * (x_ * z_ - w_ * y_), 1.0f - 2.0f * (y_ * y_ + z_ * z_))
-		};
-	} else if (check > 0.995f) {
-		return {
-			0.5f * MY_PI,
-			0.0f,
-			atan2f(2.0f * (x_ * z_ - w_ * y_), 1.0f - 2.0f * (y_ * y_ + z_ * z_))
-		};
-	} else {
-		return {
-			asinf(check),
-			atan2f(2.0f * (x_ * z_ + w_ * y_), 1.0f - 2.0f * (x_ * x_ + y_ * y_)),
-			atan2f(2.0f * (x_ * y_ + w_ * z_), 1.0f - 2.0f * (x_ * x_ + z_ * z_))
-		};
-	}
-}
-
 math_t
 math3d_quat_to_euler(struct math_context *M, math_t q) {
 	math_t id;
 	glm::vec4 &r = allocvec4(M, &id);
 	r[3] = 0;
-	glm::vec3 &eular = *(glm::vec3 *)(&r);
-	eular = limit_euler_angles(QUAT(M, q)); // glm::eulerAngles(QUAT(q)); // 
+	glm::vec3 &euler = *(glm::vec3 *)(&r);
+	euler = glm::eulerAngles(QUAT(M, q));
 	return id;
 }
 
