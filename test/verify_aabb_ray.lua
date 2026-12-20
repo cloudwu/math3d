@@ -12,7 +12,7 @@ local function corner(aabb, i)
 end
 
 local function is_matrix_equal(a, b)
-	local ok, res = pcall(math3d.isequal, a, b, 1e-5)
+	local ok, res = pcall(math3d.isequal, a, b, nil, 1e-5)
 	return ok and res == true
 end
 

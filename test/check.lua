@@ -101,7 +101,7 @@ function check.identity_mat(id, eps, msg)
 end
 
 function check.isequal(a, b, eps, msg)
-	local ok, res = pcall(math3d.isequal, a, b, eps)
+	local ok, res = pcall(math3d.isequal, a, b, nil, eps)
 	return record(ok and res == true, msg or "values are not equal")
 end
 

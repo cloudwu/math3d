@@ -200,11 +200,23 @@ do
 	check.ok(math3d.isequal(math3d.vector(1, 2, 3, 4), math3d.quaternion()) == false, "isequal different types")
 	local a = math3d.vector(1, 0, 0, 0)
 	local b = math3d.vector(1.001, 0, 0, 0)
-	check.ok(math3d.isequal(a, b, 1e-2) == true, "isequal respects threshold (loose)")
-	check.ok(math3d.isequal(a, b, 1e-4) == false, "isequal respects threshold (tight)")
+	check.ok(math3d.isequal(a, b, nil, 1e-2) == true, "isequal respects threshold (loose)")
+	check.ok(math3d.isequal(a, b, nil, 1e-4) == false, "isequal respects threshold (tight)")
 	local arrA = math3d.array_vector { { 1, 2, 3, 4 }, { 1, 2, 3, 4 } }
 	local arrB = math3d.array_vector { { 1, 2, 3, 4 }, { 9, 9, 9, 9 } }
 	check.ok(math3d.isequal(arrA, arrB) == false, "isequal compares all array elements")
+	local arrOne = math3d.array_vector { { 1, 2, 3, 4 } }
+	check.ok(math3d.isequal(arrA, arrOne) == false, "isequal compares array size")
+	local vw0 = math3d.vector(1, 2, 3, 4)
+	local vw1 = math3d.vector(1, 2, 3, 5)
+	check.ok(math3d.isequal(vw0, vw1) == true, "isequal default ignores vec4 w")
+	check.ok(math3d.isequal(vw0, vw1, nil) == true, "isequal nil ignores vec4 w")
+	check.ok(math3d.isequal(vw0, vw1, true) == false, "isequal true compares vec4 w")
+	local abA = math3d.aabb(math3d.vector(0, 0, 0), math3d.vector(1, 1, 1))
+	local abB = math3d.aabb(math3d.vector(0, 0, 0), math3d.vector(2, 2, 2))
+	check.ok(math3d.isequal(abA, abB) == false, "isequal compares full aabb xyz")
+	check.throws(function() math3d.isequal(vw0, vw1, 1e-4) end, "isequal rejects numeric third argument")
+	check.throws(function() math3d.isequal(vw0, vw1, false) end, "isequal rejects false third argument")
 
 	check.throws(function() math3d.normalize(math3d.matrix()) end, "normalize rejects matrix")
 	check.throws(function() math3d.inverse(math3d.constant "null") end, "inverse rejects null")

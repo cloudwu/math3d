@@ -1790,6 +1790,16 @@ lisvalid(lua_State *L) {
 static int
 lisequal(lua_State *L){
 	struct math_context *M = GETMC(L);
+
+	int include_w = 0;
+	if (!lua_isnoneornil(L, 3)) {
+		if (!lua_isboolean(L, 3) || !lua_toboolean(L, 3)) {
+			return luaL_argerror(L, 3, "must be true or nil");
+		}
+		include_w = 1;
+	}
+	const float threshold = (float)luaL_optnumber(L, 4, 10e-6);
+
 	math_t id0 = get_id(L, M, 1);
 	math_t id1 = get_id(L, M, 2);
 	int type0 = math_type(M, id0);
@@ -1807,22 +1817,40 @@ lisequal(lua_State *L){
 	const float *v0 = math_value(M, id0);
 	const float *v1 = math_value(M, id1);
 
-	const float threshold = (float)luaL_optnumber(L, 3, 10e-6);
-
+	int elem_size = 0;
 	int numelem = 0;
 	switch (type0) {
-		case MATH_TYPE_MAT: numelem = 16; break;
-		case MATH_TYPE_VEC4: numelem = 3; break;
-		case MATH_TYPE_QUAT: numelem = 4; break;
-		default: luaL_error(L, "invalid type: %s", math_typename(type0));break;
+		case MATH_TYPE_MAT:
+			elem_size = 16;
+			numelem = 16;
+			break;
+		case MATH_TYPE_VEC4:
+			elem_size = 4;
+			numelem = include_w ? 4 : 3;
+			break;
+		case MATH_TYPE_QUAT:
+			elem_size = 4;
+			numelem = 4;
+			break;
+		default:
+			return luaL_error(L, "invalid type: %s", math_typename(type0));
 	}
 
-	int ii;
+	const int size0 = math_size(M, id0);
+	const int size1 = math_size(M, id1);
+	if (size0 != size1) {
+		lua_pushboolean(L, 0);
+		return 1;
+	}
 
-	for (ii=0; ii<numelem; ++ii) {
-		if (fabs(v0[ii]-v1[ii]) > threshold){
-			lua_pushboolean(L, 0);
-			return 1;
+	for (int e = 0; e < size0; ++e) {
+		const float *p0 = v0 + e * elem_size;
+		const float *p1 = v1 + e * elem_size;
+		for (int ii = 0; ii < numelem; ++ii) {
+			if (fabs(p0[ii] - p1[ii]) > threshold) {
+				lua_pushboolean(L, 0);
+				return 1;
+			}
 		}
 	}
 
