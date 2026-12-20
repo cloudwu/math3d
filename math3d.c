@@ -1942,8 +1942,9 @@ laabb_append(lua_State *L){
 		luaL_error(L, "Use array_vector to pack append points");
 	}
 	math_t aabb = aabb_from_index(L, M, 1);
-	math3d_aabb_merge(M, aabb, math3d_minmax(M, MATH_NULL, array_from_index(L, M, 2, MATH_TYPE_VEC4)));
-	lua_pushmath(L, aabb);
+	math_t points = array_from_index(L, M, 2, MATH_TYPE_VEC4);
+	math_t merged = math3d_aabb_merge(M, aabb, math3d_minmax(M, MATH_NULL, points));
+	lua_pushmath(L, merged);
 	return 1;
 }
 
