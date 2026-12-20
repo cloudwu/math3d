@@ -727,8 +727,8 @@ frustumLH(float left, float right, float bottom, float top, float near, float fa
 	glm::mat4 r(0);
 	r[0][0] = 2.f* near / xrange;
 	r[1][1] = 2.f* near / yrange;
-	r[2][0] = (right + left) / xrange;
-	r[2][1] = (top + bottom) / yrange;
+	r[2][0] = -(right + left) / xrange;
+	r[2][1] = -(top + bottom) / yrange;
 	r[2][3] = 1.f;
 
 	if (flags.invert_z){
