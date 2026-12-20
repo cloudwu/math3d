@@ -580,9 +580,21 @@ math3d_inverse_matrix_fast(struct math_context *M, math_t mat) {
 	
 	glm::mat4x4 &r = allocmat(M, &id);
 	r = m;
-	assert(	is_zero(glm::dot(V3R(m[0]), V3R(m[1])), 1e-6f) &&
-			is_zero(glm::dot(V3R(m[1]), V3R(m[2])), 1e-6f) &&
-			is_zero(glm::dot(V3R(m[2]), V3R(m[0])), 1e-6f));
+#ifdef _DEBUG
+	const glm::vec3 &c0 = V3R(m[0]);
+	const glm::vec3 &c1 = V3R(m[1]);
+	const glm::vec3 &c2 = V3R(m[2]);
+	assert(	is_zero(glm::dot(c0, c1), 1e-6f) &&
+			is_zero(glm::dot(c1, c2), 1e-6f) &&
+			is_zero(glm::dot(c2, c0), 1e-6f));
+	assert(	std::fabs(glm::length(c0) - 1.f) <= 1e-4f &&
+			std::fabs(glm::length(c1) - 1.f) <= 1e-4f &&
+			std::fabs(glm::length(c2) - 1.f) <= 1e-4f);
+	assert(	is_zero(m[0][3], 1e-6f) &&
+			is_zero(m[1][3], 1e-6f) &&
+			is_zero(m[2][3], 1e-6f) &&
+			is_equal(m[3][3], 1.f, 1e-6f));
+#endif
 
 	// DO NOT write: auto m3 = (glm::mat3*)(&m);
 	// transpose 3x3
