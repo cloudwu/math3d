@@ -119,6 +119,12 @@ do
 	check.quat(r.i, 0, 0, 0, 1, 0, "ref quat assignment")
 	local okp, p = pcall(function() return r.p end)
 	check.ok(okp and type(p) == "userdata", "ref.p returns pointer for marked value")
+	local cref = math3d.ref(math3d.constant "mat")
+	check.throws(function() return cref.p end, "ref.p rejects constant ref")
+	local iref = math3d.ref(math3d.vector())
+	check.throws(function() return iref.p end, "ref.p rejects identity ref")
+	local eref = math3d.ref()
+	check.throws(function() return eref.p end, "ref.p rejects empty ref")
 
 	local vref = math3d.ref(math3d.vector(4, 3, 2, 1))
 	check.near(vref[1], 4, 0, "ref(vec) index 1")

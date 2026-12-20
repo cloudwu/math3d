@@ -527,6 +527,9 @@ ref_get_key(lua_State *L) {
 		lua_pushmath(L, R->id);
 		break;
 	case 'p':
+		if (math_isconstant(R->id)) {
+			return luaL_error(L, "Cannot get writable pointer of a constant or empty ref");
+		}
 		lua_pushlightuserdata(L, math_init(M, R->id));
 		break;
 	case 'v':
