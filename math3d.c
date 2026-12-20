@@ -1584,7 +1584,7 @@ lvec_min(lua_State *L){
 
 static int
 lvec_max(lua_State *L){
-	return vec_min_or_max(L, FLT_MIN, fmaxf);
+	return vec_min_or_max(L, -FLT_MAX, fmaxf);
 }
 
 static int
