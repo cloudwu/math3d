@@ -188,6 +188,11 @@ math3d_make_quat_from_axis(struct math_context *M, math_t axis_id, float radian)
 	math_t r;
 	const float *axis = math_value(M, axis_id);
 	glm::vec3 a(axis[0],axis[1],axis[2]);
+#ifdef _DEBUG
+	const float len = glm::length(a);
+	assert(len > 1e-6f && "math3d_make_quat_from_axis: axis must not be a zero vector");
+	assert(std::fabs(len - 1.f) <= 1e-4f && "math3d_make_quat_from_axis: axis must be normalized");
+#endif
 	glm::quat &q = allocquat(M, &r);
 
 	q = glm::angleAxis(radian, a);
