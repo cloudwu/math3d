@@ -181,6 +181,19 @@ do
 	check.ok(math3d.frustum_test_point(zplanes, math3d.vector(0, 0, 200, 1)) < 0, "ZO point beyond far plane")
 	check.ok(math3d.frustum_test_point(zplanes, math3d.vector(100, 0, 10, 1)) < 0, "ZO point outside side plane")
 	check.ok(math3d.frustum_test_point(zplanes, math3d.vector(0, 0, n, 1)) == 0, "ZO point on near plane")
+	local one_plane = math3d.plane(math3d.vector(0, 1, 0, 0), 0)
+	local five_planes = math3d.array_vector { one_plane, one_plane, one_plane, one_plane, one_plane }
+	local extra_plane = math3d.plane(math3d.vector(0, 1, 0, 0), 100)
+	local seven_planes = math3d.array_vector {
+		math3d.array_index(zplanes, 1), math3d.array_index(zplanes, 2), math3d.array_index(zplanes, 3),
+		math3d.array_index(zplanes, 4), math3d.array_index(zplanes, 5), math3d.array_index(zplanes, 6),
+		extra_plane,
+	}
+	local ptest = math3d.vector(0, 0, 10, 1)
+	check.throws(function() math3d.frustum_test_point(five_planes, ptest) end,
+		"frustum_test_point rejects fewer than 6 planes")
+	check.ok(math3d.frustum_test_point(seven_planes, ptest) == math3d.frustum_test_point(zplanes, ptest),
+		"frustum_test_point uses only first 6 planes")
 
 	-- frustum_points(m, n, f) uses explicit ndc near/far
 	local nf = math3d.frustum_points(proj, 0, 1)

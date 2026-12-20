@@ -802,7 +802,7 @@ quat_from_index(lua_State *L, struct math_context *M, int index) {
 static inline math_t
 box_planes_from_index(lua_State *L, struct math_context *M, int index){
 	math_t planes = object_from_index(L, M, index, MATH_TYPE_VEC4, vector_from_table);
-	if (math_isnull(planes) || math_size(M, planes) != 6)
+	if (math_isnull(planes) || math_size(M, planes) < 6)
 		luaL_error(L, "Invalid Frustum Planes");
 	return planes;
 }
@@ -2141,7 +2141,7 @@ lfrustum_intersect_aabb_list(lua_State *L) {
 static int
 lfrustum_test_point(lua_State *L){
 	struct math_context *M = GETMC(L);
-	math_t planes = array_from_index(L, M, 1, MATH_TYPE_VEC4);
+	math_t planes = box_planes_from_index(L, M, 1);
 	math_t p = vector_from_index(L, M, 2);
 	lua_pushinteger(L, math3d_frustum_test_point(M, planes, p));
 	return 1;
