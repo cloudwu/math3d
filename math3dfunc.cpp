@@ -621,8 +621,7 @@ math3d_mulH(struct math_context *M, math_t mat, math_t v) {
 	}
 
 	if (r.w != 0) {
-		r /= fabs(r.w);
-		r.w = 1.f;
+		r /= r.w;
 	}
 	return id;
 }
