@@ -148,6 +148,10 @@ do
 	check.throws(function() math3d.array_quat {} end, "array_quat rejects empty table")
 	check.throws(function() math3d.array_vector "" end, "array_vector rejects empty string")
 	check.throws(function() math3d.constant_array("v4", {}) end, "constant_array rejects empty table")
+	check.throws(function() math3d.array_vector("abc") end, "array_vector rejects non-multiple string length")
+	check.throws(function() math3d.array_vector(string.rep("\0", 20)) end, "array_vector rejects trailing partial element bytes")
+	check.throws(function() math3d.array_matrix(string.rep("\0", 65)) end, "array_matrix rejects trailing partial element bytes")
+	check.ok(math3d.array_size(math3d.array_matrix(string.rep("\0", 64))) == 1, "array_matrix accepts exact single element string")
 
 	local s = math3d.serialize(arr)
 	check.ok(#s == 32, "serialize vector array length")

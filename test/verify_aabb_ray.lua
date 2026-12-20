@@ -249,6 +249,9 @@ do
 	check.ok(math3d.triangles_ray(math3d.vector(0, 0.25, 0, 1), dir, both, 2) == nil, "triangles_ray ignores triangles behind ray")
 	check.throws(function() math3d.triangles_ray(origin, dir, both, 0) end, "triangles_ray rejects zero triangles")
 	check.throws(function() math3d.triangles_ray(origin, dir, {}, 1) end, "triangles_ray rejects non-string buffer")
+	check.throws(function() math3d.triangles_ray(origin, dir, near_tri, 2) end, "triangles_ray rejects buffer shorter than numtri")
+	check.throws(function() math3d.triangles_ray(origin, dir, near_tri .. "\0\0\0\0", 1) end, "triangles_ray rejects non-triangle-multiple buffer")
+	check.near(math3d.triangles_ray(origin, dir, near_tri, 1), 4, 1e-5, "triangles_ray accepts exact single triangle buffer")
 end
 
 -- ---------------------------------------------------------------- ray / box

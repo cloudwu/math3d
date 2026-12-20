@@ -6,6 +6,7 @@
 #include <string.h>
 #include <float.h>
 #include <assert.h>
+#include <limits.h>
 
 #ifndef _MSC_VER
 #ifndef M_PI
@@ -847,23 +848,29 @@ array_from_index(lua_State *L, struct math_context *M, int index, int type) {
 	} else if (lua_type(L, index) == LUA_TSTRING) {
 		size_t sz;
 		const float *v = (const float *)lua_tolstring(L, index, &sz);
-		sz /= sizeof(float);
+		size_t elem_bytes;
 		switch (type) {
 		case MATH_TYPE_VEC4:
 		case MATH_TYPE_QUAT:
-			sz /= 4;
+			elem_bytes = 4 * sizeof(float);
 			break;
 		case MATH_TYPE_MAT:
-			sz /= 16;
+			elem_bytes = 16 * sizeof(float);
 			break;
 		default:
 			luaL_error(L, "Unsupported array type %s", math_typename(type));
-		}
-		if (sz == 0) {
-			luaL_error(L, "Empty math array");
 			return MATH_NULL;
 		}
-		return math_import(M, v, type, (int)sz);
+		if (sz == 0 || sz % elem_bytes != 0) {
+			luaL_error(L, "Invalid math array buffer size");
+			return MATH_NULL;
+		}
+		size_t count = sz / elem_bytes;
+		if (count > INT_MAX) {
+			luaL_error(L, "Math array too large");
+			return MATH_NULL;
+		}
+		return math_import(M, v, type, (int)count);
 	}
 	luaL_checktype(L, index, LUA_TTABLE);
 	int n = (int)lua_rawlen(L, index);
@@ -2229,19 +2236,19 @@ ltriangle_ray(lua_State *L){
 }
 
 static inline const struct triangle*
-to_triangles(lua_State *L, int idx){
-	const int ltype = lua_type(L, 3);
+to_triangles(lua_State *L, int idx, uint32_t numtri){
+	const int ltype = lua_type(L, idx);
 	switch(ltype){
 		case LUA_TSTRING:{
 			size_t len = 0;
-			const struct triangle* triangles = (const struct triangle*)lua_tolstring(L, 3, &len);
-			if (len == 0){
-				luaL_error(L, "Invalid triangles buffer");
+			const struct triangle* triangles = (const struct triangle*)lua_tolstring(L, idx, &len);
+			if (len != (size_t)numtri * sizeof(struct triangle)){
+				luaL_error(L, "Invalid triangles buffer size");
 			}
 			return triangles;
 		}
 		case LUA_TLIGHTUSERDATA:{
-			return (const struct triangle*)lua_touserdata(L, 3);
+			return (const struct triangle*)lua_touserdata(L, idx);
 		}
 		default:
 			luaL_error(L, "Invalid argument type");
@@ -2255,11 +2262,12 @@ ltriangles_ray(lua_State *L){
 	const math_t o = vector_from_index(L, M, 1);
 	const math_t d = vector_from_index(L, M, 2);
 
-	const struct triangle* triangles 	= to_triangles(L, 3);
-	const uint32_t numtri 				= (uint32_t)luaL_checkinteger(L, 4);
-	if (numtri == 0){
+	lua_Integer count = luaL_checkinteger(L, 4);
+	if (count <= 0){
 		luaL_error(L, "At least one triangle");
 	}
+	const uint32_t numtri				= (uint32_t)count;
+	const struct triangle* triangles 	= to_triangles(L, 3, numtri);
 
 	const int withpt = lua_isnoneornil(L, 5) ? 0 : lua_toboolean(L, 5);
 	struct ray_triangle_interset_result r;
