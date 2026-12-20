@@ -34,10 +34,10 @@ do
 
 	print"\tsegment with triangle1:"
 	interset, t = math3d.triangle_ray(s0, math3d.sub(s1, s0), v0, v1, v2)
-	print("\tsegment interset with triangle1: ", interset, "t: ", t, "is in the segment:", 0<=t and t<=1.0)
+	print("\tsegment interset with triangle1: ", interset, "t: ", t, "is in the segment:", t ~= nil and 0<=t and t<=1.0)
 
 	interset, t = math3d.triangle_ray(s0, math3d.sub(s1, s0), v3, v4, v5)
-	print("\tsegment interset with triangle2: ", interset, "t: ", t, "is in the segment:", 0<=t and t<=1.0)
+	print("\tsegment interset with triangle2: ", interset, "t: ", t, "is in the segment:", t ~= nil and 0<=t and t<=1.0)
 
 	interset, t = math3d.triangle_ray(s0, math3d.sub(s1, s0), v6, v7, v8)
 	print("\tsegment interset with triangle3: ", interset, "t: ", t or "no intersect")

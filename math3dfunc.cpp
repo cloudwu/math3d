@@ -1511,10 +1511,14 @@ math3d_frustum_points(struct math_context *M, math_t m, int homogeneous_depth) {
 	return math3d_frustum_points_(M, m, homogeneous_depth ? ndc_points_NO : ndc_points_ZO);
 }
 
+// Infinite line / triangle intersection.
+// The line is orig + t * dir. Returns true for any intersection, regardless of
+// the sign of t; callers with ray or segment semantics must filter r.t.
+// On a miss (returns false), r.u and r.v are undefined (possibly partially written).
 // from: https://fileadmin.cs.lth.se/cs/Personal/Tomas_Akenine-Moller/raytri/
 static inline
-bool intersect_triangle3(const glm::vec3& orig, const glm::vec3& dir,
-			const glm::vec3 &v0, const glm::vec3 &v1, const glm::vec3 &v2, 
+bool intersect_infinite_line_triangle3(const glm::vec3& orig, const glm::vec3& dir,
+			const glm::vec3 &v0, const glm::vec3 &v1, const glm::vec3 &v2,
 			ray_triangle_interset_result &r)
 {
 	constexpr float EPSILON = 1e-6f;
@@ -1526,13 +1530,13 @@ bool intersect_triangle3(const glm::vec3& orig, const glm::vec3& dir,
 	/* begin calculating determinant - also used to calculate U parameter */
 	const auto pvec = glm::cross(dir, edge2);
 
-	/* if determinant is near zero, ray lies in plane of triangle */
+	/* if determinant is near zero, line lies in plane of triangle */
 	const float det = glm::dot(edge1, pvec);
 	const float inv_det = 1.f / det;
 
-	/* calculate distance from vert0 to ray origin */
+	/* calculate distance from vert0 to line origin */
 	const auto tvec = orig - v0;
-	
+
 	const auto qvec = glm::cross(tvec, edge1);
 
 	if (det > EPSILON)
@@ -1559,7 +1563,7 @@ bool intersect_triangle3(const glm::vec3& orig, const glm::vec3& dir,
 			return false;
 	}
 	else
-		return false; /* ray is parallell to the plane of the triangle */
+		return false; /* line is parallell to the plane of the triangle */
 
 	r.t = glm::dot(edge2, qvec) * inv_det;
 	r.u *= inv_det;
@@ -1570,7 +1574,9 @@ bool intersect_triangle3(const glm::vec3& orig, const glm::vec3& dir,
 
 int
 math3d_ray_triangle_interset(struct math_context *M, math_t o, math_t d, math_t v0, math_t v1, math_t v2, struct ray_triangle_interset_result *r){
-	return intersect_triangle3(VEC3(M, o), VEC3(M, d), VEC3(M, v0), VEC3(M, v1), VEC3(M, v2), *r);
+	if (!intersect_infinite_line_triangle3(VEC3(M, o), VEC3(M, d), VEC3(M, v0), VEC3(M, v1), VEC3(M, v2), *r))
+		return 0;
+	return r->t >= 0.f ? 1 : 0;
 }
 
 math_t
@@ -1596,7 +1602,7 @@ math3d_ray_triangles(struct math_context *M, math_t o, math_t d, const struct tr
 		const glm::vec3 * tri0 = (const glm::vec3 *)tri.p[0].v;
 		const glm::vec3 * tri1 = (const glm::vec3 *)tri.p[1].v;
 		const glm::vec3 * tri2 = (const glm::vec3 *)tri.p[2].v;
-		if (intersect_triangle3(ro, rd, *tri0, *tri1, *tri2, rrr) && rrr.t >= 0.f){
+		if (intersect_infinite_line_triangle3(ro, rd, *tri0, *tri1, *tri2, rrr) && rrr.t >= 0.f){
 			if (rrr.t < rr.t){
 				rr = rrr;
 				found = true;
@@ -1664,7 +1670,7 @@ ray_interset_box(struct math_context * M, const glm::vec4 &o, const glm::vec4& d
 			const auto& v2 = GETPT(M, boxpoints, v2idx);
 
 			ray_triangle_interset_result r;
-			if (intersect_triangle3(V3R(o), V3R(d), V3R(v0), V3R(v1), V3R(v2), r) && check_add_t(r.t, samet, numt)){
+			if (intersect_infinite_line_triangle3(V3R(o), V3R(d), V3R(v0), V3R(v1), V3R(v2), r) && check_add_t(r.t, samet, numt)){
 				assert(0 <= numpoint && numpoint < MAX_INTERSECT_POINTS);
 				resultpoints[numpoint++] = o + d * r.t;
 				break;
