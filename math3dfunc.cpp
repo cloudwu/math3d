@@ -820,17 +820,16 @@ math3d_base_axes(struct math_context *M, math_t forward_id) {
 	glm::vec4 &right = initvec4(M, math_index(M, result, 0));
 	glm::vec4 &up = initvec4(M, math_index(M, result, 1));
 
-	const glm::vec4 &forward = VEC(M, forward_id);
 	const glm::vec3 &forward3 = VEC3(M, forward_id);
 
-	if (is_equal(forward, ZAXIS)) {
+	if (is_equal(forward3, V3R(ZAXIS))) {
 		up = YAXIS;
 		right = XAXIS;
 	} else {
-		if (is_equal(forward, YAXIS)) {
+		if (is_equal(forward3, V3R(YAXIS))) {
 			up = NZAXIS;
 			right = XAXIS;
-		} else if (is_equal(forward, NYAXIS)) {
+		} else if (is_equal(forward3, V3R(NYAXIS))) {
 			up = ZAXIS;
 			right = XAXIS;
 		} else {
