@@ -52,6 +52,12 @@ do
 	check.vec(rotate(qopp, 0, 0, 1), 0, 0, -1, 1e-5, "antiparallel quaternion maps a to -a")
 	local qopp2 = math3d.quaternion(math3d.vector(1, 0, 0, 0), math3d.vector(-1, 0, 0, 0))
 	check.vec(rotate(qopp2, 1, 0, 0), -1, 0, 0, 1e-5, "antiparallel quaternion (X) maps a to -a")
+	check.throws(function()
+		math3d.quaternion(math3d.matrix(), math3d.vector(1, 0, 0, 0))
+	end, "quaternion(a,b) rejects matrix first argument")
+	check.throws(function()
+		math3d.quaternion(math3d.vector(1, 0, 0, 0), math3d.quaternion())
+	end, "quaternion(a,b) rejects quaternion second argument")
 
 	-- quaternion(vector) converts euler vector or quat; matrix converts to quat
 	check.isequal(math3d.quaternion(qy), qy, 0, "quaternion(quat) returns quat")

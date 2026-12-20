@@ -970,8 +970,8 @@ lquaternion_(lua_State *L) {
 
 	if (n == 2 && lua_isuserdata(L, 1) && lua_isuserdata(L, 2)){
 		struct math_context *M = GETMC(L);
-		math_t id1 = get_id(L, M, 1);
-		math_t id2 = get_id(L, M, 2);
+		math_t id1 = vector_from_index(L, M, 1);
+		math_t id2 = vector_from_index(L, M, 2);
 		return math3d_quat_between_2vectors(M, id1, id2);
 	}
 
