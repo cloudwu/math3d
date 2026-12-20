@@ -120,6 +120,13 @@ do
 	check.quat(math3d.lerp(q0, q90, 0.5), 0, half / 2, 0, 1 - (1 - half) / 2, 1e-5, "quat lerp is component wise")
 	check.quat(math3d.lerp(q0, q90, 0), 0, 0, 0, 1, 1e-5, "quat lerp at 0")
 	check.quat(math3d.lerp(q0, q90, 1), 0, half, 0, half, 1e-5, "quat lerp at 1")
+
+	check.quat(math3d.nlerp(q0, q90, 0), 0, 0, 0, 1, 1e-5, "nlerp at 0")
+	check.quat(math3d.nlerp(q0, q90, 1), 0, half, 0, half, 1e-5, "nlerp at 1")
+	check.quat(math3d.nlerp(q0, q90, 0.5), 0, math.sin(math.pi / 8), 0, math.cos(math.pi / 8), 1e-5, "nlerp midpoint")
+	check.near(qlength(math3d.nlerp(q0, q90, 0.3)), 1, 1e-5, "nlerp result is unit")
+	check.quat(math3d.nlerp(q0, q90n, 0.5), 0, math.sin(math.pi / 8), 0, math.cos(math.pi / 8), 1e-5, "nlerp takes shortest path")
+	check.quat(math3d.nlerp(q90, q90, 0.5), 0, half, 0, half, 1e-5, "nlerp with identical inputs")
 end
 
 do

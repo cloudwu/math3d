@@ -1722,6 +1722,18 @@ lslerp(lua_State *L) {
 }
 
 static int
+lnlerp(lua_State *L) {
+	struct math_context *M = GETMC(L);
+	math_t v0 = quat_from_index(L, M, 1);
+	math_t v1 = quat_from_index(L, M, 2);
+	const float ratio = (float)luaL_checknumber(L, 3);
+
+	lua_pushmath(L, math3d_quat_nlerp(M, v0, v1, ratio));
+
+	return 1;
+}
+
+static int
 lmemsize(lua_State *L) {
 	struct math_context *M = GETMC(L);
 	lua_pushinteger(L, math_memsize(M));
@@ -2732,6 +2744,7 @@ init_math3d_api(lua_State *L, struct math3d_api *M) {
 		{ "pow", lpow},
 		{ "log", llog},
 		{ "lerp", llerp},
+		{ "nlerp", lnlerp},
 		{ "slerp", lslerp},
 		{ "quat2euler", lquat2euler},
 		{ "dir2radian", ldir2radian},

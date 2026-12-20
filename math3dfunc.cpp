@@ -1009,11 +1009,32 @@ math3d_lerp(struct math_context *M, math_t v0, math_t v1, float ratio) {
 	return id;
 }
 
+// Component-wise linear interpolation. The result is NOT normalized and is not
+// a unit quaternion in general (|q| <= 1); callers must normalize it before
+// using it as a rotation, or use math3d_quat_nlerp / math3d_quat_slerp.
 math_t
 math3d_quat_lerp(struct math_context *M, math_t v0, math_t v1, float ratio) {
 	math_t id;
 	glm::quat &r = allocquat(M, &id);
 	r = glm::lerp(QUAT(M, v0), QUAT(M, v1), ratio);
+	return id;
+}
+
+math_t
+math3d_quat_nlerp(struct math_context *M, math_t v0, math_t v1, float ratio) {
+	math_t id;
+	glm::quat &r = allocquat(M, &id);
+	glm::quat a = QUAT(M, v0);
+	glm::quat b = QUAT(M, v1);
+	if (glm::dot(a, b) < 0.f)
+		b = -b;
+	glm::quat q = glm::lerp(a, b, ratio);
+	const float len = glm::length(q);
+	if (len > 1e-6f)
+		q /= len;
+	else
+		q = a;
+	r = q;
 	return id;
 }
 

@@ -56,6 +56,7 @@ math_t math3d_viewdir_to_quat(struct math_context *, math_t v);
 
 math_t math3d_lerp(struct math_context *, math_t v0, math_t v1, float ratio);
 math_t math3d_quat_lerp(struct math_context *, math_t v0, math_t v1, float ratio);
+math_t math3d_quat_nlerp(struct math_context *, math_t v0, math_t v1, float ratio);
 math_t math3d_quat_slerp(struct math_context *, math_t v0, math_t v1, float ratio);
 math_t math3d_quat_to_euler(struct math_context *, math_t quat);
 void   math3d_dir2radian(struct math_context *, math_t rad, float radians[2]);
