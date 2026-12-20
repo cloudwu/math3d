@@ -303,11 +303,18 @@ equal_one(float f) {
 	return ((u.n + 0x1f) & ~0x3f) == 0x3f800000;	// float 1
 }
 
+// Negative-determinant convention (same as glm::decompose): when the matrix
+// determinant is negative, all three scale components are negated and
+// math3d_decompose_rot absorbs the corresponding flip, so S * R * T still
+// recomposes to the original matrix. Callers needing the original single-axis
+// mirror sign must restore it from the determinant instead of relying on the
+// decomposed scale signs.
 math_t
 math3d_decompose_scale(struct math_context *M, math_t mat) {
 	math_t id = math_vec4(M, NULL);
 	float * scale = math_init(M, id);
 	const glm::mat4& m = MAT(M, mat);
+	const bool negative_det = glm::determinant(m) < 0;
 	int ii;
 	scale[3] = 0;
 	for (ii = 0; ii < 3; ++ii) {
@@ -323,7 +330,7 @@ math3d_decompose_scale(struct math_context *M, math_t mat) {
 				return id;
 			}
 		}
-		if (glm::determinant(m) < 0){
+		if (negative_det){
 			scale[ii] *= -1;
 		}
 	}

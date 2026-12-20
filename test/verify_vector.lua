@@ -219,6 +219,8 @@ do
 	check.isequal(math3d.matrix { s = sn, r = rn, t = tn }, neg, 1e-5, "negative scale decomposition recomposes")
 	check.near(math3d.index(sn, 4), 0, 0, "negative scale decomposition w is zero")
 	check.ok(rn ~= nil, "negative scale decomposition returns quaternion")
+	check.vec(sn, -1, -1, -1, 1e-5, "negative determinant decomposition negates all scales")
+	check.quat(rn, 1, 0, 0, 0, 1e-5, "negative determinant decomposition rotation is 180 around X")
 
 	local only_scale = math3d.matrix { s = { 2, 3, 4 } }
 	local ss, rr, tt = math3d.srt(only_scale)

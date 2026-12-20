@@ -12,6 +12,9 @@ math_t math3d_quat_between_2vectors(struct math_context *, math_t a, math_t b);
 math_t math3d_make_quat_from_euler(struct math_context *, math_t euler);
 math_t math3d_make_srt(struct math_context *, math_t s, math_t r, math_t t);
 void   math3d_decompose_matrix(struct math_context *, math_t mat, math_t v[3]);
+// Negative determinant convention (same as glm::decompose): all three scale
+// components are negated and the rotation absorbs the flip, so S * R * T
+// still recomposes to the original matrix.
 math_t math3d_decompose_scale(struct math_context *, math_t mat);
 math_t math3d_decompose_rot(struct math_context *, math_t mat);
 float  math3d_dot(struct math_context *, math_t v1, math_t v2);

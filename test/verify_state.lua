@@ -106,6 +106,10 @@ do
 	local rr = r.r
 	check.quat(rr, 0, 0, 0, 1, 1e-5, "ref.r decomposed rotation")
 
+	r.m = { s = { -1, 1, 1 } }
+	check.vec(r.s, -1, -1, -1, 1e-5, "ref.s negative determinant negates all scales")
+	check.quat(r.r, 1, 0, 0, 0, 1e-5, "ref.r negative determinant rotation is 180 around X")
+
 	r.v = math3d.vector(1, 2, 3, 4)
 	check.ok(type(r.v) == "table" and r.v.type == "v4" and r.v[1] == 1 and r.v[4] == 4, "ref.v returns value table")
 	check.near(r[1], 1, 0, "ref numeric index read")
