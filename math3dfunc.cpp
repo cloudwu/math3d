@@ -817,8 +817,8 @@ math_t
 math3d_base_axes(struct math_context *M, math_t forward_id) {
 	math_t result = math_import(M, NULL, MATH_TYPE_VEC4, 2);
 
-	glm::vec4 &up = initvec4(M, math_index(M, result, 0));
-	glm::vec4 &right = initvec4(M, math_index(M, result, 1));
+	glm::vec4 &right = initvec4(M, math_index(M, result, 0));
+	glm::vec4 &up = initvec4(M, math_index(M, result, 1));
 
 	const glm::vec4 &forward = VEC(M, forward_id);
 	const glm::vec3 &forward3 = VEC3(M, forward_id);
