@@ -125,14 +125,11 @@ refobj_meta(lua_State *L) {
 	return M->refmeta;
 }
 
+// Decode a math id from a lightuserdata or ref userdata without checking math_valid.
 static math_t
-get_id_withtype(lua_State *L, struct math_context *M, int index, int ltype) {
+get_id_unchecked(lua_State *L, int index, int ltype) {
 	if (ltype == LUA_TLIGHTUSERDATA) {
-		math_t id = HANDLE_TO_MATH(lua_touserdata(L, index));
-		if (!math_valid(M, id)) {
-			luaL_error(L, "Invalid math id");
-		}
-		return id;
+		return HANDLE_TO_MATH(lua_touserdata(L, index));
 	} else if (lua_getmetatable(L, index) && lua_topointer(L, -1) == refobj_meta(L)) {
 		lua_pop(L, 1);	// pop metatable
 		struct refobject * ref = lua_touserdata(L, index);
@@ -140,6 +137,15 @@ get_id_withtype(lua_State *L, struct math_context *M, int index, int ltype) {
 	}
 	luaL_argerror(L, index, "Need ref userdata");
 	return MATH_NULL;
+}
+
+static math_t
+get_id_withtype(lua_State *L, struct math_context *M, int index, int ltype) {
+	math_t id = get_id_unchecked(L, index, ltype);
+	if (ltype == LUA_TLIGHTUSERDATA && !math_valid(M, id)) {
+		luaL_error(L, "Invalid math id");
+	}
+	return id;
 }
 
 static inline math_t
@@ -1775,7 +1781,8 @@ lpack(lua_State *L) {
 static int
 lisvalid(lua_State *L) {
 	struct math_context *M = GETMC(L);
-	math_t id = get_id(L, M, 1);
+	int ltype = lua_type(L, 1);
+	math_t id = get_id_unchecked(L, 1, ltype);
 	lua_pushboolean(L, math_valid(M, id));
 	return 1;
 }
