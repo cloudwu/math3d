@@ -1988,9 +1988,9 @@ laabb_transform(lua_State *L) {
 		lua_pushnil(L);
 	}
 	if (math_isnull(result_matid)) {
-		lua_pushmath(L, result_matid);
-	} else {
 		lua_pushvalue(L, 1);
+	} else {
+		lua_pushmath(L, result_matid);
 	}
 	return 2;
 }
