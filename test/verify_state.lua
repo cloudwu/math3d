@@ -143,6 +143,11 @@ do
 	check.vec4(math3d.array_index(arr, 2), 5, 6, 7, 8, 0, "array_vector element 2")
 	check.throws(function() math3d.array_index(arr, 3) end, "array_index out of range")
 	check.throws(function() math3d.array_vector { print } end, "array_vector rejects non vector element")
+	check.throws(function() math3d.array_vector {} end, "array_vector rejects empty table")
+	check.throws(function() math3d.array_matrix {} end, "array_matrix rejects empty table")
+	check.throws(function() math3d.array_quat {} end, "array_quat rejects empty table")
+	check.throws(function() math3d.array_vector "" end, "array_vector rejects empty string")
+	check.throws(function() math3d.constant_array("v4", {}) end, "constant_array rejects empty table")
 
 	local s = math3d.serialize(arr)
 	check.ok(#s == 32, "serialize vector array length")

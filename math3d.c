@@ -859,10 +859,18 @@ array_from_index(lua_State *L, struct math_context *M, int index, int type) {
 		default:
 			luaL_error(L, "Unsupported array type %s", math_typename(type));
 		}
+		if (sz == 0) {
+			luaL_error(L, "Empty math array");
+			return MATH_NULL;
+		}
 		return math_import(M, v, type, (int)sz);
 	}
 	luaL_checktype(L, index, LUA_TTABLE);
 	int n = (int)lua_rawlen(L, index);
+	if (n <= 0) {
+		luaL_error(L, "Empty math array");
+		return MATH_NULL;
+	}
 
 	from_index func;
 	int esize;
