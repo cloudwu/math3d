@@ -94,7 +94,7 @@ do
 	check.near(math3d.vec_min(math3d.vector(1, 2, 3, 4)), 1, 0, "vec_min default xyz")
 	check.near(math3d.vec_max(math3d.vector(1, 2, 3, 4)), 3, 0, "vec_max default xyz")
 	check.near(math3d.vec_min(math3d.vector(1, 2, 3, -4), true), -4, 0, "vec_min with w")
-	check.near(math3d.vec_max(math3d.vector(-1, -2, -3), true), -1, 0, "vec_max of negative vector")
+	check.near(math3d.vec_max(math3d.vector(-1, -2, -3, -4), true), -1, 0, "vec_max of negative vector")
 
 	local v0 = math3d.vector(0, 0, 0, 0)
 	local v1 = math3d.vector(4, 8, 12, 16)

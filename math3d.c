@@ -1534,7 +1534,7 @@ min_or_max(lua_State *L, minmax_func f){
 	const math_t lhs = vector_from_index(L, M, 1);
 	const math_t rhs = vector_from_index(L, M, 2);
 
-	const int isv4 = lua_isnoneornil(L, 3);
+	const int include_w = lua_toboolean(L, 3);
 
 	const float *lhsv = math_value(M, lhs);
 	const float *rhsv = math_value(M, rhs);
@@ -1545,7 +1545,7 @@ min_or_max(lua_State *L, minmax_func f){
 		r[ii] = f(lhsv[ii], rhsv[ii]);
 	}
 
-	r[3] = isv4 ? f(lhsv[3], rhsv[3]) : 0.f;
+	r[3] = include_w ? f(lhsv[3], rhsv[3]) : 0.f;
 
 	lua_pushmath(L, rid);
 	return 1;
@@ -1565,10 +1565,10 @@ static inline int
 vec_min_or_max(lua_State *L, float defvalue, minmax_func f){
 	struct math_context *M = GETMC(L);
 	const math_t v = vector_from_index(L, M, 1);
-	const int isv4 = lua_isnoneornil(L, 2);
+	const int include_w = lua_toboolean(L, 2);
 	const float* vv = math_value(M, v);
 	float mmv = defvalue;
-	int n = isv4 ? 4 : 3;
+	int n = include_w ? 4 : 3;
 	for (uint8_t ii=0; ii < n; ++ii){
 		mmv = f(mmv, vv[ii]);
 	}
