@@ -280,6 +280,8 @@ math3d_decompose_matrix(struct math_context *M, math_t mat, math_t v[3]) {
 	glm::vec3 skew;
 	glm::vec4 perspective;
 	glm::decompose(m, *(glm::vec3*)scale, *(glm::quat *)quat, *(glm::vec3*)trans, skew, perspective);
+	scale[3] = 0;
+	trans[3] = 1;
 }
 
 // epsilon for pow2
