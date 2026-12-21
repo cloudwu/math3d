@@ -1,7 +1,12 @@
 local math3d = require "math3d"
 
 print "===ADAPTER==="
-local adapter = require "math3d.adapter" (math3d._COBJECT)
+local has_adapter, adapter_module = pcall(require, "math3d.adapter")
+if not has_adapter then
+	print "(skipped: math3d.adapter module is not available in this build)"
+	return
+end
+local adapter = adapter_module(math3d._COBJECT)
 local succ, testfunc = pcall(require, "math3d.adapter.test")
 
 if succ then

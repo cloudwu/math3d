@@ -259,6 +259,8 @@ require "test.slot"
 
 require "test.alive"
 
+require "test.verify"
+
 ref1 = nil
 ref2 = nil
 ref3 = nil

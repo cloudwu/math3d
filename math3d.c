@@ -6,6 +6,7 @@
 #include <string.h>
 #include <float.h>
 #include <assert.h>
+#include <limits.h>
 
 #ifndef _MSC_VER
 #ifndef M_PI
@@ -125,14 +126,11 @@ refobj_meta(lua_State *L) {
 	return M->refmeta;
 }
 
+// Decode a math id from a lightuserdata or ref userdata without checking math_valid.
 static math_t
-get_id_withtype(lua_State *L, struct math_context *M, int index, int ltype) {
+get_id_unchecked(lua_State *L, int index, int ltype) {
 	if (ltype == LUA_TLIGHTUSERDATA) {
-		math_t id = HANDLE_TO_MATH(lua_touserdata(L, index));
-		if (!math_valid(M, id)) {
-			luaL_error(L, "Invalid math id");
-		}
-		return id;
+		return HANDLE_TO_MATH(lua_touserdata(L, index));
 	} else if (lua_getmetatable(L, index) && lua_topointer(L, -1) == refobj_meta(L)) {
 		lua_pop(L, 1);	// pop metatable
 		struct refobject * ref = lua_touserdata(L, index);
@@ -140,6 +138,15 @@ get_id_withtype(lua_State *L, struct math_context *M, int index, int ltype) {
 	}
 	luaL_argerror(L, index, "Need ref userdata");
 	return MATH_NULL;
+}
+
+static math_t
+get_id_withtype(lua_State *L, struct math_context *M, int index, int ltype) {
+	math_t id = get_id_unchecked(L, index, ltype);
+	if (ltype == LUA_TLIGHTUSERDATA && !math_valid(M, id)) {
+		luaL_error(L, "Invalid math id");
+	}
+	return id;
 }
 
 static inline math_t
@@ -521,6 +528,9 @@ ref_get_key(lua_State *L) {
 		lua_pushmath(L, R->id);
 		break;
 	case 'p':
+		if (math_isconstant(R->id)) {
+			return luaL_error(L, "Cannot get writable pointer of a constant or empty ref");
+		}
 		lua_pushlightuserdata(L, math_init(M, R->id));
 		break;
 	case 'v':
@@ -796,7 +806,7 @@ quat_from_index(lua_State *L, struct math_context *M, int index) {
 static inline math_t
 box_planes_from_index(lua_State *L, struct math_context *M, int index){
 	math_t planes = object_from_index(L, M, index, MATH_TYPE_VEC4, vector_from_table);
-	if (math_isnull(planes) || math_size(M, planes) != 6)
+	if (math_isnull(planes) || math_size(M, planes) < 6)
 		luaL_error(L, "Invalid Frustum Planes");
 	return planes;
 }
@@ -838,22 +848,36 @@ array_from_index(lua_State *L, struct math_context *M, int index, int type) {
 	} else if (lua_type(L, index) == LUA_TSTRING) {
 		size_t sz;
 		const float *v = (const float *)lua_tolstring(L, index, &sz);
-		sz /= sizeof(float);
+		size_t elem_bytes;
 		switch (type) {
 		case MATH_TYPE_VEC4:
 		case MATH_TYPE_QUAT:
-			sz /= 4;
+			elem_bytes = 4 * sizeof(float);
 			break;
 		case MATH_TYPE_MAT:
-			sz /= 16;
+			elem_bytes = 16 * sizeof(float);
 			break;
 		default:
 			luaL_error(L, "Unsupported array type %s", math_typename(type));
+			return MATH_NULL;
 		}
-		return math_import(M, v, type, (int)sz);
+		if (sz == 0 || sz % elem_bytes != 0) {
+			luaL_error(L, "Invalid math array buffer size");
+			return MATH_NULL;
+		}
+		size_t count = sz / elem_bytes;
+		if (count > INT_MAX) {
+			luaL_error(L, "Math array too large");
+			return MATH_NULL;
+		}
+		return math_import(M, v, type, (int)count);
 	}
 	luaL_checktype(L, index, LUA_TTABLE);
 	int n = (int)lua_rawlen(L, index);
+	if (n <= 0) {
+		luaL_error(L, "Empty math array");
+		return MATH_NULL;
+	}
 
 	from_index func;
 	int esize;
@@ -964,8 +988,8 @@ lquaternion_(lua_State *L) {
 
 	if (n == 2 && lua_isuserdata(L, 1) && lua_isuserdata(L, 2)){
 		struct math_context *M = GETMC(L);
-		math_t id1 = get_id(L, M, 1);
-		math_t id2 = get_id(L, M, 2);
+		math_t id1 = vector_from_index(L, M, 1);
+		math_t id2 = vector_from_index(L, M, 2);
 		return math3d_quat_between_2vectors(M, id1, id2);
 	}
 
@@ -1534,7 +1558,7 @@ min_or_max(lua_State *L, minmax_func f){
 	const math_t lhs = vector_from_index(L, M, 1);
 	const math_t rhs = vector_from_index(L, M, 2);
 
-	const int isv4 = lua_isnoneornil(L, 3);
+	const int include_w = lua_toboolean(L, 3);
 
 	const float *lhsv = math_value(M, lhs);
 	const float *rhsv = math_value(M, rhs);
@@ -1545,7 +1569,7 @@ min_or_max(lua_State *L, minmax_func f){
 		r[ii] = f(lhsv[ii], rhsv[ii]);
 	}
 
-	r[3] = isv4 ? f(lhsv[3], rhsv[3]) : 0.f;
+	r[3] = include_w ? f(lhsv[3], rhsv[3]) : 0.f;
 
 	lua_pushmath(L, rid);
 	return 1;
@@ -1565,10 +1589,10 @@ static inline int
 vec_min_or_max(lua_State *L, float defvalue, minmax_func f){
 	struct math_context *M = GETMC(L);
 	const math_t v = vector_from_index(L, M, 1);
-	const int isv4 = lua_isnoneornil(L, 2);
+	const int include_w = lua_toboolean(L, 2);
 	const float* vv = math_value(M, v);
 	float mmv = defvalue;
-	int n = isv4 ? 4 : 3;
+	int n = include_w ? 4 : 3;
 	for (uint8_t ii=0; ii < n; ++ii){
 		mmv = f(mmv, vv[ii]);
 	}
@@ -1584,7 +1608,7 @@ lvec_min(lua_State *L){
 
 static int
 lvec_max(lua_State *L){
-	return vec_min_or_max(L, FLT_MIN, fmaxf);
+	return vec_min_or_max(L, -FLT_MAX, fmaxf);
 }
 
 static int
@@ -1698,6 +1722,18 @@ lslerp(lua_State *L) {
 }
 
 static int
+lnlerp(lua_State *L) {
+	struct math_context *M = GETMC(L);
+	math_t v0 = quat_from_index(L, M, 1);
+	math_t v1 = quat_from_index(L, M, 2);
+	const float ratio = (float)luaL_checknumber(L, 3);
+
+	lua_pushmath(L, math3d_quat_nlerp(M, v0, v1, ratio));
+
+	return 1;
+}
+
+static int
 lmemsize(lua_State *L) {
 	struct math_context *M = GETMC(L);
 	lua_pushinteger(L, math_memsize(M));
@@ -1775,7 +1811,8 @@ lpack(lua_State *L) {
 static int
 lisvalid(lua_State *L) {
 	struct math_context *M = GETMC(L);
-	math_t id = get_id(L, M, 1);
+	int ltype = lua_type(L, 1);
+	math_t id = get_id_unchecked(L, 1, ltype);
 	lua_pushboolean(L, math_valid(M, id));
 	return 1;
 }
@@ -1783,6 +1820,16 @@ lisvalid(lua_State *L) {
 static int
 lisequal(lua_State *L){
 	struct math_context *M = GETMC(L);
+
+	int include_w = 0;
+	if (!lua_isnoneornil(L, 3)) {
+		if (!lua_isboolean(L, 3) || !lua_toboolean(L, 3)) {
+			return luaL_argerror(L, 3, "must be true or nil");
+		}
+		include_w = 1;
+	}
+	const float threshold = (float)luaL_optnumber(L, 4, 10e-6);
+
 	math_t id0 = get_id(L, M, 1);
 	math_t id1 = get_id(L, M, 2);
 	int type0 = math_type(M, id0);
@@ -1800,22 +1847,40 @@ lisequal(lua_State *L){
 	const float *v0 = math_value(M, id0);
 	const float *v1 = math_value(M, id1);
 
-	const float threshold = (float)luaL_optnumber(L, 3, 10e-6);
-
+	int elem_size = 0;
 	int numelem = 0;
 	switch (type0) {
-		case MATH_TYPE_MAT: numelem = 16; break;
-		case MATH_TYPE_VEC4: numelem = 3; break;
-		case MATH_TYPE_QUAT: numelem = 4; break;
-		default: luaL_error(L, "invalid type: %s", math_typename(type0));break;
+		case MATH_TYPE_MAT:
+			elem_size = 16;
+			numelem = 16;
+			break;
+		case MATH_TYPE_VEC4:
+			elem_size = 4;
+			numelem = include_w ? 4 : 3;
+			break;
+		case MATH_TYPE_QUAT:
+			elem_size = 4;
+			numelem = 4;
+			break;
+		default:
+			return luaL_error(L, "invalid type: %s", math_typename(type0));
 	}
 
-	int ii;
+	const int size0 = math_size(M, id0);
+	const int size1 = math_size(M, id1);
+	if (size0 != size1) {
+		lua_pushboolean(L, 0);
+		return 1;
+	}
 
-	for (ii=0; ii<numelem; ++ii) {
-		if (fabs(v0[ii]-v1[ii]) > threshold){
-			lua_pushboolean(L, 0);
-			return 1;
+	for (int e = 0; e < size0; ++e) {
+		const float *p0 = v0 + e * elem_size;
+		const float *p1 = v1 + e * elem_size;
+		for (int ii = 0; ii < numelem; ++ii) {
+			if (fabs(p0[ii] - p1[ii]) > threshold) {
+				lua_pushboolean(L, 0);
+				return 1;
+			}
 		}
 	}
 
@@ -1850,13 +1915,7 @@ static int
 lforward_dir(lua_State *L) {
 	struct math_context *M = GETMC(L);
 	math_t mat = matrix_from_index(L, M, 1);
-	math_t vv = math_matrix(M, NULL);
-	float *v = math_init(M, vv);
-	v[0] = 0;
-	v[1] = 0;
-	v[2] = 1;
-	v[3] = 0;
-	lua_pushmath(L, math3d_rotmat_transform(M, mat, vv));
+	lua_pushmath(L, math3d_rotmat_to_viewdir(M, mat));
 	return 1;
 }
 
@@ -1942,8 +2001,9 @@ laabb_append(lua_State *L){
 		luaL_error(L, "Use array_vector to pack append points");
 	}
 	math_t aabb = aabb_from_index(L, M, 1);
-	math3d_aabb_merge(M, aabb, math3d_minmax(M, MATH_NULL, array_from_index(L, M, 2, MATH_TYPE_VEC4)));
-	lua_pushmath(L, aabb);
+	math_t points = array_from_index(L, M, 2, MATH_TYPE_VEC4);
+	math_t merged = math3d_aabb_merge(M, aabb, math3d_minmax(M, MATH_NULL, points));
+	lua_pushmath(L, merged);
 	return 1;
 }
 
@@ -1987,9 +2047,9 @@ laabb_transform(lua_State *L) {
 		lua_pushnil(L);
 	}
 	if (math_isnull(result_matid)) {
-		lua_pushmath(L, result_matid);
-	} else {
 		lua_pushvalue(L, 1);
+	} else {
+		lua_pushmath(L, result_matid);
 	}
 	return 2;
 }
@@ -2111,7 +2171,7 @@ lfrustum_intersect_aabb_list(lua_State *L) {
 static int
 lfrustum_test_point(lua_State *L){
 	struct math_context *M = GETMC(L);
-	math_t planes = array_from_index(L, M, 1, MATH_TYPE_VEC4);
+	math_t planes = box_planes_from_index(L, M, 1);
 	math_t p = vector_from_index(L, M, 2);
 	lua_pushinteger(L, math3d_frustum_test_point(M, planes, p));
 	return 1;
@@ -2188,19 +2248,19 @@ ltriangle_ray(lua_State *L){
 }
 
 static inline const struct triangle*
-to_triangles(lua_State *L, int idx){
-	const int ltype = lua_type(L, 3);
+to_triangles(lua_State *L, int idx, uint32_t numtri){
+	const int ltype = lua_type(L, idx);
 	switch(ltype){
 		case LUA_TSTRING:{
 			size_t len = 0;
-			const struct triangle* triangles = (const struct triangle*)lua_tolstring(L, 3, &len);
-			if (len == 0){
-				luaL_error(L, "Invalid triangles buffer");
+			const struct triangle* triangles = (const struct triangle*)lua_tolstring(L, idx, &len);
+			if (len != (size_t)numtri * sizeof(struct triangle)){
+				luaL_error(L, "Invalid triangles buffer size");
 			}
 			return triangles;
 		}
 		case LUA_TLIGHTUSERDATA:{
-			return (const struct triangle*)lua_touserdata(L, 3);
+			return (const struct triangle*)lua_touserdata(L, idx);
 		}
 		default:
 			luaL_error(L, "Invalid argument type");
@@ -2214,11 +2274,12 @@ ltriangles_ray(lua_State *L){
 	const math_t o = vector_from_index(L, M, 1);
 	const math_t d = vector_from_index(L, M, 2);
 
-	const struct triangle* triangles 	= to_triangles(L, 3);
-	const uint32_t numtri 				= (uint32_t)luaL_checkinteger(L, 4);
-	if (numtri == 0){
+	lua_Integer count = luaL_checkinteger(L, 4);
+	if (count <= 0){
 		luaL_error(L, "At least one triangle");
 	}
+	const uint32_t numtri				= (uint32_t)count;
+	const struct triangle* triangles 	= to_triangles(L, 3, numtri);
 
 	const int withpt = lua_isnoneornil(L, 5) ? 0 : lua_toboolean(L, 5);
 	struct ray_triangle_interset_result r;
@@ -2683,6 +2744,7 @@ init_math3d_api(lua_State *L, struct math3d_api *M) {
 		{ "pow", lpow},
 		{ "log", llog},
 		{ "lerp", llerp},
+		{ "nlerp", lnlerp},
 		{ "slerp", lslerp},
 		{ "quat2euler", lquat2euler},
 		{ "dir2radian", ldir2radian},

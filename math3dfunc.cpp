@@ -188,6 +188,11 @@ math3d_make_quat_from_axis(struct math_context *M, math_t axis_id, float radian)
 	math_t r;
 	const float *axis = math_value(M, axis_id);
 	glm::vec3 a(axis[0],axis[1],axis[2]);
+#ifdef _DEBUG
+	const float len = glm::length(a);
+	assert(len > 1e-6f && "math3d_make_quat_from_axis: axis must not be a zero vector");
+	assert(std::fabs(len - 1.f) <= 1e-4f && "math3d_make_quat_from_axis: axis must be normalized");
+#endif
 	glm::quat &q = allocquat(M, &r);
 
 	q = glm::angleAxis(radian, a);
@@ -280,6 +285,8 @@ math3d_decompose_matrix(struct math_context *M, math_t mat, math_t v[3]) {
 	glm::vec3 skew;
 	glm::vec4 perspective;
 	glm::decompose(m, *(glm::vec3*)scale, *(glm::quat *)quat, *(glm::vec3*)trans, skew, perspective);
+	scale[3] = 0;
+	trans[3] = 1;
 }
 
 // epsilon for pow2
@@ -296,11 +303,18 @@ equal_one(float f) {
 	return ((u.n + 0x1f) & ~0x3f) == 0x3f800000;	// float 1
 }
 
+// Negative-determinant convention (same as glm::decompose): when the matrix
+// determinant is negative, all three scale components are negated and
+// math3d_decompose_rot absorbs the corresponding flip, so S * R * T still
+// recomposes to the original matrix. Callers needing the original single-axis
+// mirror sign must restore it from the determinant instead of relying on the
+// decomposed scale signs.
 math_t
 math3d_decompose_scale(struct math_context *M, math_t mat) {
 	math_t id = math_vec4(M, NULL);
 	float * scale = math_init(M, id);
 	const glm::mat4& m = MAT(M, mat);
+	const bool negative_det = glm::determinant(m) < 0;
 	int ii;
 	scale[3] = 0;
 	for (ii = 0; ii < 3; ++ii) {
@@ -316,7 +330,7 @@ math3d_decompose_scale(struct math_context *M, math_t mat) {
 				return id;
 			}
 		}
-		if (glm::determinant(m) < 0){
+		if (negative_det){
 			scale[ii] *= -1;
 		}
 	}
@@ -573,9 +587,21 @@ math3d_inverse_matrix_fast(struct math_context *M, math_t mat) {
 	
 	glm::mat4x4 &r = allocmat(M, &id);
 	r = m;
-	assert(	is_zero(glm::dot(V3R(m[0]), V3R(m[1])), 1e-6f) &&
-			is_zero(glm::dot(V3R(m[1]), V3R(m[2])), 1e-6f) &&
-			is_zero(glm::dot(V3R(m[2]), V3R(m[0])), 1e-6f));
+#ifdef _DEBUG
+	const glm::vec3 &c0 = V3R(m[0]);
+	const glm::vec3 &c1 = V3R(m[1]);
+	const glm::vec3 &c2 = V3R(m[2]);
+	assert(	is_zero(glm::dot(c0, c1), 1e-6f) &&
+			is_zero(glm::dot(c1, c2), 1e-6f) &&
+			is_zero(glm::dot(c2, c0), 1e-6f));
+	assert(	std::fabs(glm::length(c0) - 1.f) <= 1e-4f &&
+			std::fabs(glm::length(c1) - 1.f) <= 1e-4f &&
+			std::fabs(glm::length(c2) - 1.f) <= 1e-4f);
+	assert(	is_zero(m[0][3], 1e-6f) &&
+			is_zero(m[1][3], 1e-6f) &&
+			is_zero(m[2][3], 1e-6f) &&
+			is_equal(m[3][3], 1.f, 1e-6f));
+#endif
 
 	// DO NOT write: auto m3 = (glm::mat3*)(&m);
 	// transpose 3x3
@@ -621,8 +647,7 @@ math3d_mulH(struct math_context *M, math_t mat, math_t v) {
 	}
 
 	if (r.w != 0) {
-		r /= fabs(r.w);
-		r.w = 1.f;
+		r /= r.w;
 	}
 	return id;
 }
@@ -673,22 +698,26 @@ perspective_AB(float near, float far, struct projection_flags flags){
 			// flags.invert_z ==> near/-near ==> -1
 			//					  far/far	 ==> 1
 			A = flags.invert_z ? -1.f : 1.f;
+			// -2*far*near / (far-near)
+			// flags.invert_z ==> 2*far*near/-near = 2*far (swapped near/far)
+			//				 ==> 2*far*near/far  = 2*near (swapped near/far)
+			B = flags.invert_z ? 2.f * far : -2.f * near;
 		} else {
 			//far / (far-near);
 			//flags.invert_z ==> far/-near	==> -0	==> -glm::epsilon<float>()
 			//				 ==> far/far	==> 1
 			A = flags.invert_z ? -glm::epsilon<float>() : 1.f;
+			// -(far*near) / (far-near)
+			//if invert_z ==> -far*near/-near	= far
+			//			  ==> -far*near/far		=-near
+			B = flags.invert_z ? far : -near;
 		}
-
-		// -(far*near) / (far-near)
-		//if invert_z ==> -far*near/-near	= far
-		//			  ==> -far*near/far		=-near
-		B = flags.invert_z ? far : -near;
 	} else {
 		const float zrange = far-near;
 
 		A = (flags.homogeneous_depth ? (far+near) : far) / zrange;
-		B =-(far*near) / zrange;
+		const float fn = far * near / zrange;
+		B = flags.homogeneous_depth ? -2.f * fn : -fn;
 	}
 
 	return glm::vec2(A, B);
@@ -718,18 +747,18 @@ perspectiveLH(float fovy, float aspect, float near, float far, struct projection
 static glm::mat4
 frustumLH(float left, float right, float bottom, float top, float near, float far, struct projection_flags flags)
 {
-	if (flags.invert_z){
-		std::swap(near, far);
-	}
-
 	const float xrange = (right - left);
 	const float yrange = (top - bottom);
 	glm::mat4 r(0);
 	r[0][0] = 2.f* near / xrange;
 	r[1][1] = 2.f* near / yrange;
-	r[2][0] = (right + left) / xrange;
-	r[2][1] = (top + bottom) / yrange;
+	r[2][0] = -(right + left) / xrange;
+	r[2][1] = -(top + bottom) / yrange;
 	r[2][3] = 1.f;
+
+	if (flags.invert_z){
+		std::swap(near, far);
+	}
 
 	const glm::vec2 AB = perspective_AB(near, far, flags);
 	r[2][2] = AB[0];
@@ -812,20 +841,19 @@ math_t
 math3d_base_axes(struct math_context *M, math_t forward_id) {
 	math_t result = math_import(M, NULL, MATH_TYPE_VEC4, 2);
 
-	glm::vec4 &up = initvec4(M, math_index(M, result, 0));
-	glm::vec4 &right = initvec4(M, math_index(M, result, 1));
+	glm::vec4 &right = initvec4(M, math_index(M, result, 0));
+	glm::vec4 &up = initvec4(M, math_index(M, result, 1));
 
-	const glm::vec4 &forward = VEC(M, forward_id);
 	const glm::vec3 &forward3 = VEC3(M, forward_id);
 
-	if (is_equal(forward, ZAXIS)) {
+	if (is_equal(forward3, V3R(ZAXIS))) {
 		up = YAXIS;
 		right = XAXIS;
 	} else {
-		if (is_equal(forward, YAXIS)) {
+		if (is_equal(forward3, V3R(YAXIS))) {
 			up = NZAXIS;
 			right = XAXIS;
-		} else if (is_equal(forward, NYAXIS)) {
+		} else if (is_equal(forward3, V3R(NYAXIS))) {
 			up = ZAXIS;
 			right = XAXIS;
 		} else {
@@ -925,6 +953,12 @@ transform_pt(struct math_context *M, const glm::mat4& m, math_t p){
 	return v / v.w;
 }
 
+static inline int
+aabb_w_is_zero(struct math_context *M, math_t aabb) {
+	const float *v = math_value(M, aabb);
+	return v[3] == 0.f && v[7] == 0.f;
+}
+
 math_t
 math3d_minmax(struct math_context *M, math_t transform, math_t points) {
 	const size_t numpoints	= math_size(M, points);
@@ -951,6 +985,8 @@ math3d_minmax(struct math_context *M, math_t transform, math_t points) {
 		}
 	}
 
+	minmax[0].w = 0.f;
+	minmax[1].w = 0.f;
 	return math_import(M, (const float*)minmax, MATH_TYPE_VEC4, 2);
 }
 
@@ -961,22 +997,24 @@ math3d_aabb_merge(struct math_context *M, math_t aabblhs, math_t aabbrhs) {
 
 	const math_t lhsmin = math_index(M, aabblhs, 0);
 	const math_t lhsmax = math_index(M, aabblhs, 1);
-	
+
 	const math_t rhsmin = math_index(M, aabbrhs, 0);
 	const math_t rhsmax = math_index(M, aabbrhs, 1);
 
 	math_t min_id = minv(M, lhsmin, rhsmin);
 	math_t max_id = maxv(M, lhsmax, rhsmax);
-	if (math_issame(min_id, lhsmin) && math_issame(max_id, lhsmax)) {
+	if (math_issame(min_id, lhsmin) && math_issame(max_id, lhsmax) && aabb_w_is_zero(M, aabblhs)) {
 		return aabblhs;
 	}
-	if (math_issame(min_id, rhsmin) && math_issame(max_id, rhsmax)) {
+	if (math_issame(min_id, rhsmin) && math_issame(max_id, rhsmax) && aabb_w_is_zero(M, aabbrhs)) {
 		return aabbrhs;
 	}
 	math_t r = math_import(M, NULL, MATH_TYPE_VEC4, 2);
 	float *value = math_init(M, r);
 	memcpy(value, math_value(M, min_id), 4 * sizeof(float));
 	memcpy(value+4, math_value(M, max_id), 4 * sizeof(float));
+	value[3] = 0.f;
+	value[7] = 0.f;
 	return r;
 }
 
@@ -988,11 +1026,32 @@ math3d_lerp(struct math_context *M, math_t v0, math_t v1, float ratio) {
 	return id;
 }
 
+// Component-wise linear interpolation. The result is NOT normalized and is not
+// a unit quaternion in general (|q| <= 1); callers must normalize it before
+// using it as a rotation, or use math3d_quat_nlerp / math3d_quat_slerp.
 math_t
 math3d_quat_lerp(struct math_context *M, math_t v0, math_t v1, float ratio) {
 	math_t id;
 	glm::quat &r = allocquat(M, &id);
 	r = glm::lerp(QUAT(M, v0), QUAT(M, v1), ratio);
+	return id;
+}
+
+math_t
+math3d_quat_nlerp(struct math_context *M, math_t v0, math_t v1, float ratio) {
+	math_t id;
+	glm::quat &r = allocquat(M, &id);
+	glm::quat a = QUAT(M, v0);
+	glm::quat b = QUAT(M, v1);
+	if (glm::dot(a, b) < 0.f)
+		b = -b;
+	glm::quat q = glm::lerp(a, b, ratio);
+	const float len = glm::length(q);
+	if (len > 1e-6f)
+		q /= len;
+	else
+		q = a;
+	r = q;
 	return id;
 }
 
@@ -1004,45 +1063,13 @@ math3d_quat_slerp(struct math_context *M, math_t v0, math_t v1, float ratio) {
 	return id;
 }
 
-// x: pitch(-90, 90), y: yaw(-180, 180), z: roll(-180, 180),
-static glm::vec3
-limit_euler_angles(const glm::quat& q) {
-	static const float MY_PI = 3.14159265358979323846264338327950288f;
-	float x_ = q.x;
-	float y_ = q.y;
-	float z_ = q.z;
-	float w_ = q.w;
-	// Derivation from http://www.geometrictools.com/Documentation/EulerAngles.pdf
-	// Order of rotations: Z first, then X, then Y
-	float check = 2.0f * (-y_ * z_ + w_ * x_);
-	if (check < -0.995f) {
-		return {
-			-0.5f * MY_PI,
-			0.0f,
-			-atan2f(2.0f * (x_ * z_ - w_ * y_), 1.0f - 2.0f * (y_ * y_ + z_ * z_))
-		};
-	} else if (check > 0.995f) {
-		return {
-			0.5f * MY_PI,
-			0.0f,
-			atan2f(2.0f * (x_ * z_ - w_ * y_), 1.0f - 2.0f * (y_ * y_ + z_ * z_))
-		};
-	} else {
-		return {
-			asinf(check),
-			atan2f(2.0f * (x_ * z_ + w_ * y_), 1.0f - 2.0f * (x_ * x_ + y_ * y_)),
-			atan2f(2.0f * (x_ * y_ + w_ * z_), 1.0f - 2.0f * (x_ * x_ + z_ * z_))
-		};
-	}
-}
-
 math_t
 math3d_quat_to_euler(struct math_context *M, math_t q) {
 	math_t id;
 	glm::vec4 &r = allocvec4(M, &id);
 	r[3] = 0;
-	glm::vec3 &eular = *(glm::vec3 *)(&r);
-	eular = limit_euler_angles(QUAT(M, q)); // glm::eulerAngles(QUAT(q)); // 
+	glm::vec3 &euler = *(glm::vec3 *)(&r);
+	euler = glm::eulerAngles(QUAT(M, q));
 	return id;
 }
 
@@ -1109,6 +1136,8 @@ math3d_frusutm_aabb(struct math_context *M, math_t points) {
 		t.maxv = glm::max(t.maxv, p);
 	}
 
+	t.minv.w = 0.f;
+	t.maxv.w = 0.f;
 	return aabb;
 }
 
@@ -1145,6 +1174,8 @@ math3d_aabb_transform(struct math_context *M, math_t trans, math_t aabb) {
 
 	o.minv = glm::min(xa, xb) + glm::min(ya, yb) + glm::min(za, zb) + pos;
 	o.maxv = glm::max(xa, xb) + glm::max(ya, yb) + glm::max(za, zb) + pos;
+	o.minv.w = 0.f;
+	o.maxv.w = 0.f;
 
 	return r;
 }
@@ -1158,6 +1189,8 @@ math3d_aabb_center_extents(struct math_context *M, math_t aabb) {
 
 	center.minv = (t.maxv+t.minv)*0.5f;
 	center.maxv = (t.maxv-t.minv)*0.5f;
+	center.minv.w = 0.f;
+	center.maxv.w = 0.f;
 
 	return result;
 }
@@ -1298,15 +1331,17 @@ math3d_aabb_intersection(struct math_context *M, math_t aabb1, math_t aabb2) {
 	};
 	if (v[0] + 4 == v[1]) {
 		// It's already a vector array
-		if (v[0] == math_value(M, aabb1))
+		if (v[0] == math_value(M, aabb1) && aabb_w_is_zero(M, aabb1))
 			return aabb1;
-		if (v[0] == math_value(M, aabb2))
+		if (v[0] == math_value(M, aabb2) && aabb_w_is_zero(M, aabb2))
 			return aabb2;
 	}
 	math_t r = math_import(M, NULL, MATH_TYPE_VEC4, 2);
 	float * vv = math_init(M, r);
 	memcpy(vv, v[0], 4 * sizeof(float));
 	memcpy(vv+4, v[1], 4 * sizeof(float));
+	vv[3] = 0.f;
+	vv[7] = 0.f;
 	return r;
 }
 
@@ -1352,15 +1387,15 @@ math3d_aabb_points(struct math_context *M, math_t aabb) {
 
 	glm::vec4* points = (glm::vec4*)math_value(M, r);
 
-	points[BP_lbn] = t.minv;
-	points[BP_ltn] = glm::vec4(t.minv.x, t.maxv.y, t.minv.z, 0);
-	points[BP_rbn] = glm::vec4(t.maxv.x, t.minv.y, t.minv.z, 0);
-	points[BP_rtn] = glm::vec4(t.maxv.x, t.maxv.y, t.minv.z, 0);
+	points[BP_lbn] = glm::vec4(t.minv.x, t.minv.y, t.minv.z, 1.f);
+	points[BP_ltn] = glm::vec4(t.minv.x, t.maxv.y, t.minv.z, 1.f);
+	points[BP_rbn] = glm::vec4(t.maxv.x, t.minv.y, t.minv.z, 1.f);
+	points[BP_rtn] = glm::vec4(t.maxv.x, t.maxv.y, t.minv.z, 1.f);
 
-	points[BP_lbf] = glm::vec4(t.minv.x, t.minv.y, t.maxv.z, 0);
-	points[BP_ltf] = glm::vec4(t.minv.x, t.maxv.y, t.maxv.z, 0);
-	points[BP_rbf] = glm::vec4(t.maxv.x, t.minv.y, t.maxv.z, 0);
-	points[BP_rtf] = t.maxv;
+	points[BP_lbf] = glm::vec4(t.minv.x, t.minv.y, t.maxv.z, 1.f);
+	points[BP_ltf] = glm::vec4(t.minv.x, t.maxv.y, t.maxv.z, 1.f);
+	points[BP_rbf] = glm::vec4(t.maxv.x, t.minv.y, t.maxv.z, 1.f);
+	points[BP_rtf] = glm::vec4(t.maxv.x, t.maxv.y, t.maxv.z, 1.f);
 
 	return r;
 }
@@ -1375,6 +1410,8 @@ math3d_aabb_expand(struct math_context *M, math_t aabb, math_t e) {
 
 	o.minv = t.minv - v;
 	o.maxv = t.maxv + v;
+	o.minv.w = 0.f;
+	o.maxv.w = 0.f;
 
 	return r;
 }
@@ -1525,6 +1562,7 @@ math3d_frustum_points_(struct math_context *M, math_t m, const frustum_corners& 
 		auto &p = initvec4(M, math_index(M, result, ii));
 		p = invmat * fc.c[ii];
 		p /= p.w;
+		p.w = 1.f;
 	}
 	return result;
 }
@@ -1539,10 +1577,14 @@ math3d_frustum_points(struct math_context *M, math_t m, int homogeneous_depth) {
 	return math3d_frustum_points_(M, m, homogeneous_depth ? ndc_points_NO : ndc_points_ZO);
 }
 
+// Infinite line / triangle intersection.
+// The line is orig + t * dir. Returns true for any intersection, regardless of
+// the sign of t; callers with ray or segment semantics must filter r.t.
+// On a miss (returns false), r.u and r.v are undefined (possibly partially written).
 // from: https://fileadmin.cs.lth.se/cs/Personal/Tomas_Akenine-Moller/raytri/
 static inline
-bool intersect_triangle3(const glm::vec3& orig, const glm::vec3& dir,
-			const glm::vec3 &v0, const glm::vec3 &v1, const glm::vec3 &v2, 
+bool intersect_infinite_line_triangle3(const glm::vec3& orig, const glm::vec3& dir,
+			const glm::vec3 &v0, const glm::vec3 &v1, const glm::vec3 &v2,
 			ray_triangle_interset_result &r)
 {
 	constexpr float EPSILON = 1e-6f;
@@ -1554,13 +1596,13 @@ bool intersect_triangle3(const glm::vec3& orig, const glm::vec3& dir,
 	/* begin calculating determinant - also used to calculate U parameter */
 	const auto pvec = glm::cross(dir, edge2);
 
-	/* if determinant is near zero, ray lies in plane of triangle */
+	/* if determinant is near zero, line lies in plane of triangle */
 	const float det = glm::dot(edge1, pvec);
 	const float inv_det = 1.f / det;
 
-	/* calculate distance from vert0 to ray origin */
+	/* calculate distance from vert0 to line origin */
 	const auto tvec = orig - v0;
-	
+
 	const auto qvec = glm::cross(tvec, edge1);
 
 	if (det > EPSILON)
@@ -1587,7 +1629,7 @@ bool intersect_triangle3(const glm::vec3& orig, const glm::vec3& dir,
 			return false;
 	}
 	else
-		return false; /* ray is parallell to the plane of the triangle */
+		return false; /* line is parallell to the plane of the triangle */
 
 	r.t = glm::dot(edge2, qvec) * inv_det;
 	r.u *= inv_det;
@@ -1598,7 +1640,9 @@ bool intersect_triangle3(const glm::vec3& orig, const glm::vec3& dir,
 
 int
 math3d_ray_triangle_interset(struct math_context *M, math_t o, math_t d, math_t v0, math_t v1, math_t v2, struct ray_triangle_interset_result *r){
-	return intersect_triangle3(VEC3(M, o), VEC3(M, d), VEC3(M, v0), VEC3(M, v1), VEC3(M, v2), *r);
+	if (!intersect_infinite_line_triangle3(VEC3(M, o), VEC3(M, d), VEC3(M, v0), VEC3(M, v1), VEC3(M, v2), *r))
+		return 0;
+	return r->t >= 0.f ? 1 : 0;
 }
 
 math_t
@@ -1624,7 +1668,7 @@ math3d_ray_triangles(struct math_context *M, math_t o, math_t d, const struct tr
 		const glm::vec3 * tri0 = (const glm::vec3 *)tri.p[0].v;
 		const glm::vec3 * tri1 = (const glm::vec3 *)tri.p[1].v;
 		const glm::vec3 * tri2 = (const glm::vec3 *)tri.p[2].v;
-		if (intersect_triangle3(ro, rd, *tri0, *tri1, *tri2, rrr) && rrr.t >= 0.f){
+		if (intersect_infinite_line_triangle3(ro, rd, *tri0, *tri1, *tri2, rrr) && rrr.t >= 0.f){
 			if (rrr.t < rr.t){
 				rr = rrr;
 				found = true;
@@ -1692,7 +1736,7 @@ ray_interset_box(struct math_context * M, const glm::vec4 &o, const glm::vec4& d
 			const auto& v2 = GETPT(M, boxpoints, v2idx);
 
 			ray_triangle_interset_result r;
-			if (intersect_triangle3(V3R(o), V3R(d), V3R(v0), V3R(v1), V3R(v2), r) && check_add_t(r.t, samet, numt)){
+			if (intersect_infinite_line_triangle3(V3R(o), V3R(d), V3R(v0), V3R(v1), V3R(v2), r) && check_add_t(r.t, samet, numt)){
 				assert(0 <= numpoint && numpoint < MAX_INTERSECT_POINTS);
 				resultpoints[numpoint++] = o + d * r.t;
 				break;
